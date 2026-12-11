@@ -1623,6 +1623,9 @@ async function ensureGridActiveSessionsMounted() {
 }
 
 function showGridView() {
+  // Every rebuild empties #terminals before refilling it, which would send the
+  // grid back to the top. Carry the position across the rebuild.
+  const scrollTop = terminalsEl.scrollTop;
   gridViewActive = true;
   localStorage.setItem('gridViewActive', '1');
   renderGridStatusFilters();
@@ -1747,12 +1750,13 @@ function showGridView() {
   }
   fitAndScrollMany(entriesToFit);
   refreshTerminalRendering();
-  // Focus active or first (deferred so fitAndScroll's rAF runs first). This
-  // passive focus must not auto-expand a collapsed region the user persisted.
+  // Focus active or first, then put the scroll position back: the passive
+  // focus can scroll the container, so the restore has to come after it.
   requestAnimationFrame(() => {
     const toFocus =
       activeSessionId && sessionIds.includes(activeSessionId) ? activeSessionId : sessionIds[0];
     if (toFocus) focusGridCard(toFocus, { reveal: false, markSeen: false });
+    terminalsEl.scrollTop = scrollTop;
   });
 }
 

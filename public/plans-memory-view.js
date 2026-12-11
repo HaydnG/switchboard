@@ -100,6 +100,9 @@ function hideAllViewers() {
   kbViewer.style.display = 'none';
   memoryViewer.style.display = 'none';
   settingsViewer.style.display = 'none';
+  if (jsonlViewer.style.display !== 'none' && typeof rememberJsonlScroll === 'function') {
+    rememberJsonlScroll();
+  }
   jsonlViewer.style.display = 'none';
   timelineViewer.style.display = 'none';
   terminalArea.style.display = '';

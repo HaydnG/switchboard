@@ -553,6 +553,12 @@ function renderJsonlEntry(entry, toolResultMap) {
   return div;
 }
 
+const jsonlScrollPositions = createScrollMemory();
+
+function rememberJsonlScroll() {
+  rememberScroll(jsonlScrollPositions, jsonlViewerBody.dataset.sessionId, jsonlViewerBody.scrollTop);
+}
+
 async function showJsonlViewer(session) {
   const result = await window.api.readSessionJsonl(session.sessionId);
   hideAllViewers();
@@ -563,7 +569,9 @@ async function showJsonlViewer(session) {
   const displayName = session.name || session.aiTitle || session.summary || session.sessionId;
   jsonlViewerTitle.textContent = displayName;
   jsonlViewerSessionId.textContent = session.sessionId;
-  jsonlViewerBody.innerHTML = '';
+  const resumeScroll = recallScroll(jsonlScrollPositions, session.sessionId);
+  jsonlViewerBody.replaceChildren();
+  jsonlViewerBody.dataset.sessionId = session.sessionId;
 
   if (result.error) {
     jsonlViewerBody.innerHTML = '<div class="plans-empty">Error loading messages: ' + escapeHtml(result.error) + '</div>';
@@ -620,6 +628,7 @@ async function showJsonlViewer(session) {
     };
   });
 
-  // Scroll to the bottom so the most recent messages are visible
-  jsonlViewerBody.scrollTop = jsonlViewerBody.scrollHeight;
+  // A session you have not read before opens at its newest message; a session
+  // you left partway through reopens where you left it.
+  jsonlViewerBody.scrollTop = resumeScroll ?? jsonlViewerBody.scrollHeight;
 }
