@@ -696,6 +696,7 @@ function filterSidebarSessions(sessions) {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` === todayStr;
     });
   }
+  if (tagFilter) filtered = filterSessionsByTag(filtered, tagFilter);
   return filtered;
 }
 
@@ -720,9 +721,15 @@ function sidebarGroupVisibilityOptions() {
   };
 }
 
+// True while any session filter is on. Filters then show every matching
+// session instead of only the recent ones.
+function isSessionFilterActive() {
+  return showStarredOnly || showRunningOnly || showTodayOnly || !!tagFilter || searchMatchIds !== null;
+}
+
 function processProjectSessions(project, resort) {
     let filtered = filterSidebarSessions(project.sessions);
-    const anyFilterActive = showStarredOnly || showRunningOnly || showTodayOnly || searchMatchIds !== null;
+    const anyFilterActive = isSessionFilterActive();
     if (filtered.length === 0 && !project._projectMatchedOnly && (project.sessions.length > 0 || anyFilterActive)) return null;
 
     filtered = sortSidebarSessions(filtered);
@@ -797,7 +804,7 @@ function processProjectSessions(project, resort) {
     // Truncate
     let visible = [];
     let older = [];
-    if (searchMatchIds !== null || showStarredOnly || showRunningOnly || showTodayOnly) {
+    if (isSessionFilterActive()) {
       visible = allItems;
     } else {
       let count = 0;
@@ -904,6 +911,15 @@ function appendProjectGroups(container, projects, resort, newSortedOrder, { nest
     settingsBtn.innerHTML = ICONS.gear(16);
     header.appendChild(settingsBtn);
 
+    const pinBtn = document.createElement('button');
+    pinBtn.type = 'button';
+    const pinned = isProjectPinned(pinnedProjects, project.projectPath);
+    pinBtn.className = 'project-pin-btn' + (pinned ? ' pinned' : '');
+    pinBtn.title = pinned ? 'Unpin project' : 'Pin project';
+    pinBtn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+    pinBtn.innerHTML = ICONS.pin(14);
+    header.appendChild(pinBtn);
+
     const archiveGroupBtn = document.createElement('button');
     archiveGroupBtn.className = 'project-archive-btn';
     archiveGroupBtn.title = 'Archive all sessions';
@@ -931,7 +947,7 @@ function appendProjectGroups(container, projects, resort, newSortedOrder, { nest
       header.classList.add('collapsed');
     } else if (project._projectMatchedOnly) {
       header.classList.add('collapsed');
-    } else if (searchMatchIds === null && !showStarredOnly && !showRunningOnly) {
+    } else if (!tagFilter && searchMatchIds === null && !showStarredOnly && !showRunningOnly) {
       const mostRecent = filtered[0]?.modified;
       if (mostRecent && (Date.now() - new Date(mostRecent)) > sessionMaxAgeDays * 86400000) {
         header.classList.add('collapsed');
@@ -976,7 +992,7 @@ function appendProjectGroups(container, projects, resort, newSortedOrder, { nest
       wtSessionsList.className = 'worktree-sessions';
 
       // Auto-collapse worktree if stale
-      if (searchMatchIds === null && !showStarredOnly && !showRunningOnly) {
+      if (!tagFilter && searchMatchIds === null && !showStarredOnly && !showRunningOnly) {
         const mostRecent = wtResult.filtered[0]?.modified;
         if (mostRecent && (Date.now() - new Date(mostRecent)) > sessionMaxAgeDays * 86400000) {
           wtHeader.classList.add('collapsed');
@@ -1114,6 +1130,8 @@ function renderProjects(projects, resort) {
       return 0;
     });
   }
+  // Pinned projects sit above the rest whatever the saved order says.
+  projects = orderProjectsByPin(projects, pinnedProjects);
   // projects are now in the correct order (data order for resort, preserved order otherwise)
 
   const newSortedOrder = [];
@@ -1191,9 +1209,11 @@ function renderProjectsFolderFirst(projects, resort) {
     ungroupedProjects.push({ ...project, sessions });
   }
   ungroupedProjects.sort((a, b) => (projectRecency.get(b.projectPath) || 0) - (projectRecency.get(a.projectPath) || 0));
+  // Pinned projects sit above the other ungrouped ones, as in the default view.
+  const orderedUnGrouped = orderProjectsByPin(ungroupedProjects, pinnedProjects);
 
   const newSortedOrder = [];
-  if (ungroupedProjects.length > 0) {
+  if (orderedUnGrouped.length > 0) {
     if (renderedFolderCount > 0) {
       const heading = document.createElement('div');
       heading.className = 'ff-ungrouped-heading';
@@ -1201,7 +1221,7 @@ function renderProjectsFolderFirst(projects, resort) {
       heading.textContent = 'Ungrouped';
       newSidebar.appendChild(heading);
     }
-    appendProjectGroups(newSidebar, ungroupedProjects, resort, newSortedOrder, { nestWorktrees: false });
+    appendProjectGroups(newSidebar, orderedUnGrouped, resort, newSortedOrder, { nestWorktrees: false });
   }
 
   finalizeSidebar(newSidebar, projects, newSortedOrder, true);
@@ -1311,6 +1331,18 @@ function rebindSidebarEvents(projects) {
       };
     }
     const archiveGroupBtn = header.querySelector('.project-archive-btn');
+    const pinBtn = header.querySelector('.project-pin-btn');
+    if (pinBtn) {
+      pinBtn.onclick = async (e) => {
+        e.stopPropagation();
+        pinnedProjects = togglePinnedProject(pinnedProjects, project.projectPath);
+        const global = (await window.api.getSetting('global')) || {};
+        global.pinnedProjects = pinnedProjects;
+        await window.api.setSetting('global', global);
+        refreshSidebar({ resort: true });
+      };
+    }
+
     if (archiveGroupBtn) {
       archiveGroupBtn.onclick = async (e) => {
         e.stopPropagation();
@@ -1354,7 +1386,7 @@ function rebindSidebarEvents(projects) {
       };
     }
     const toggleProject = (e) => {
-      if (e.target.closest('.project-new-btn') || e.target.closest('.project-archive-btn') || e.target.closest('.project-settings-btn') || e.target.closest('.project-schedule-btn') || e.target.closest('.project-remap-btn')) return;
+      if (e.target.closest('.project-new-btn') || e.target.closest('.project-archive-btn') || e.target.closest('.project-settings-btn') || e.target.closest('.project-schedule-btn') || e.target.closest('.project-remap-btn') || e.target.closest('.project-pin-btn')) return;
       header.classList.toggle('collapsed');
     };
     header.onclick = toggleProject;
@@ -1770,6 +1802,58 @@ async function loadChildTokenTotals(session, item) {
     }
   }));
 }
+
+// --- Arrow-key navigation ---
+// Up and Down move between the shown rows: project headers, session rows and
+// the child agents listed under an expanded session. Rows scrolled out of view
+// are included, so the keys scroll through a long list. Right opens a collapsed
+// project or a session's children; Left closes them.
+const SIDEBAR_SECTION_HEADERS = '.project-header, .ff-project-header, .user-group-header, .slug-group-header, .worktree-header';
+const SIDEBAR_NAV_ROWS = `${SIDEBAR_SECTION_HEADERS}, .session-item, .session-child-item`;
+
+function moveSidebarFocus(step) {
+  // A session under a project whose folder is missing cannot be opened, so it
+  // is not a navigation target.
+  const rows = navigationRows(sidebarContent.querySelectorAll(SIDEBAR_NAV_ROWS))
+    .filter(el => !el.classList.contains('disabled'));
+  const current = document.activeElement?.closest(SIDEBAR_NAV_ROWS);
+  const next = rowAtOffset(rows, current, step);
+  if (!next) return;
+  next.focus({ preventScroll: true });
+  next.scrollIntoView({ block: 'nearest' });
+}
+
+function toggleSidebarSection(el, open) {
+  if (el.matches(SIDEBAR_SECTION_HEADERS)) {
+    if (el.classList.contains('collapsed') === open) el.click();
+    return true;
+  }
+  if (el.classList.contains('session-item')) {
+    const toggle = el.querySelector('.session-children-toggle');
+    if (toggle && (toggle.getAttribute('aria-expanded') === 'true') !== open) {
+      // Closing from a child row hides the row that has focus, so focus moves
+      // to the session first.
+      if (!open && el.querySelector('.session-children')?.contains(document.activeElement)) el.focus();
+      toggle.click();
+    }
+    return true;
+  }
+  return false;
+}
+
+// The listener is attached when this script runs, before app.js creates its
+// globals, so the element is looked up here rather than through a global.
+document.getElementById('sidebar-content').addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+  const target = e.target;
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target?.isContentEditable) return;
+  if (e.key === 'ArrowDown') { e.preventDefault(); moveSidebarFocus(1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); moveSidebarFocus(-1); }
+  else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    const row = target.closest(`${SIDEBAR_SECTION_HEADERS}, .session-item`);
+    if (row && toggleSidebarSection(row, e.key === 'ArrowRight')) e.preventDefault();
+  }
+});
 
 // Folder-first rebind: reuse all the directory-first bindings (the global
 // selectors cover folders, slug groups, more-toggles and session rows; the
