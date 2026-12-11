@@ -5,6 +5,7 @@ const {
   isChildRunning,
   summarizeChildren,
   formatTokens,
+  childMetaText,
 } = require('../public/session-children');
 
 const NOW = Date.parse('2026-12-11T12:00:00.000Z');
@@ -42,4 +43,19 @@ test('token counts are shortened for display', () => {
   assert.equal(formatTokens(1000), '1k');
   assert.equal(formatTokens(193690), '193.7k');
   assert.equal(formatTokens(72_184_968), '72.2M');
+});
+
+test('before a token count exists, a child row shows only its agent type', () => {
+  assert.equal(childMetaText(child({ agentType: 'Explore' }), null), 'Explore');
+  assert.equal(childMetaText(child({}), undefined), 'agent');
+});
+
+test('once counted, a child row shows its agent type and token total', () => {
+  assert.equal(childMetaText(child({ agentType: 'Explore' }), { inputTokens: 100, outputTokens: 198700 }), 'Explore · 198.8k tok');
+  assert.equal(childMetaText(child({ model: 'opus' }), { inputTokens: 0, outputTokens: 0 }), 'opus');
+});
+
+test('the wording comes from the counted totals, not from the child record', () => {
+  // The scan leaves a child's own token fields at zero.
+  assert.equal(childMetaText(child({ agentType: 'Explore', outputTokens: 999999 }), { inputTokens: 0, outputTokens: 0 }), 'Explore');
 });

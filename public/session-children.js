@@ -72,16 +72,22 @@
     name.title = child.summary || child.agentId;
     const meta = document.createElement('span');
     meta.className = 'session-child-meta';
-    const parts = [labelFor(child)];
-    const tokens = formatTokens(Number(totals?.outputTokens) + Number(totals?.inputTokens));
-    if (tokens !== '0') parts.push(tokens + ' tok');
-    meta.textContent = parts.join(' · ');
+    meta.textContent = childMetaText(child, totals);
     text.appendChild(name);
     text.appendChild(meta);
 
     row.appendChild(dot);
     row.appendChild(text);
     return row;
+  }
+
+  // The second line of a child row: its agent type or model, then its token
+  // total once that has been counted.
+  function childMetaText(child, totals) {
+    const parts = [labelFor(child)];
+    const tokens = formatTokens(Number(totals?.outputTokens) + Number(totals?.inputTokens));
+    if (tokens !== '0') parts.push(tokens + ' tok');
+    return parts.join(' \u00b7 ');
   }
 
   function buildChildrenList(children, { open } = {}, sessionId) {
@@ -122,5 +128,6 @@
     buildChildrenList,
     childTokenTotals,
     rememberChildTokenTotals,
+    childMetaText,
   };
 });
