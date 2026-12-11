@@ -2851,6 +2851,17 @@ input:focus-visible {
   background: rgba(255,255,255,0.06);
 }
 
+.grid-card-agents-chip {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: #c4b5f4;
+  background: rgba(160,130,255,0.14);
+}
+
 .grid-card-stop-btn {
   margin-left: auto;
   cursor: pointer;
