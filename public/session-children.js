@@ -20,20 +20,45 @@
   }
 
   // Token totals are counted from a child's transcript separately from the
-  // scan. They are kept under the child and the time its transcript last
-  // changed, so a running child is counted again once it has written more.
+  // scan. One entry per child holds the totals and the time its transcript was
+  // at when they were counted. A running child is counted again once it has
+  // written more, and the earlier totals are still shown until the new count
+  // arrives. An entry also holds the count in progress, so refreshes during a
+  // long count do not start another for the same file.
   const tokenTotals = new Map();
 
   function tokenKey(parentSessionId, child) {
-    return `${parentSessionId}:${child.agentId}:${child.modified || ''}`;
+    return `${parentSessionId}:${child.agentId}`;
   }
 
+  // The count for a child whose transcript is at the time it was counted, or
+  // null once the transcript has changed or was never counted.
   function childTokenTotals(parentSessionId, child) {
-    return tokenTotals.get(tokenKey(parentSessionId, child)) || null;
+    const entry = tokenTotals.get(tokenKey(parentSessionId, child));
+    if (!entry || entry.modified !== String(child.modified || '')) return null;
+    return entry.totals;
   }
 
-  function rememberChildTokenTotals(parentSessionId, child, totals) {
-    tokenTotals.set(tokenKey(parentSessionId, child), totals);
+  // Resolves to the current totals, counting them first when needed. While
+  // that count runs, the same promise is returned to every caller. The
+  // earlier totals are returned if the count fails, and left out of date so
+  // the count is tried again later.
+  function childTokenTotalsCounted(parentSessionId, child, count) {
+    const key = tokenKey(parentSessionId, child);
+    const modified = String(child.modified || '');
+    const entry = tokenTotals.get(key);
+    if (entry?.counting) return entry.counting;
+    if (entry && entry.modified === modified) return Promise.resolve(entry.totals);
+    const previous = entry?.totals || null;
+    const counting = Promise.resolve()
+      .then(count)
+      .then(totals => {
+        if (!totals || totals.error) return previous;
+        tokenTotals.set(key, { modified, totals, counting: null });
+        return totals;
+      });
+    tokenTotals.set(key, { modified: null, totals: previous, counting });
+    return counting;
   }
 
   function formatTokens(n) {
@@ -127,7 +152,7 @@
     buildChildrenToggle,
     buildChildrenList,
     childTokenTotals,
-    rememberChildTokenTotals,
+    childTokenTotalsCounted,
     childMetaText,
   };
 });

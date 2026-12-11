@@ -126,3 +126,19 @@ test('a child appearing in a stored empty folder is picked up', (t) => {
   assert.equal(refreshSessionChildren({ ...p, runtime, stored: Object.assign([], { folderModified: String(first[0].folderMs) }), store: (id, kids) => second.push(kids) }), true);
   assert.equal(second[0][0].summary, 'A task started later');
 });
+
+test('an empty folder that later gains a non-child file records its new time and settles again', (t) => {
+  const p = makeParent(t);
+  const first = [];
+  refreshSessionChildren({ ...p, runtime, stored: [], store: (id, kids, folderMs) => first.push(folderMs) });
+  // A file that is not a child transcript moves the folder's own time.
+  fs.writeFileSync(path.join(p.childDir, 'changes.jsonl'), JSON.stringify({ type: 'change' }) + '\n');
+  const second = [];
+  const storedBefore = Object.assign([], { folderModified: String(first[0]) });
+  assert.equal(refreshSessionChildren({ ...p, runtime, stored: storedBefore, store: (id, kids, folderMs) => second.push({ kids, folderMs }) }), false);
+  assert.equal(second.length, 1);
+  assert.deepEqual(second[0].kids, []);
+  assert.equal(second[0].folderMs, fs.statSync(p.childDir).mtimeMs);
+  const storedAfter = Object.assign([], { folderModified: String(second[0].folderMs) });
+  assert.equal(refreshSessionChildren({ ...p, runtime, stored: storedAfter, store: () => { throw new Error('must not list again'); } }), false);
+});

@@ -1754,19 +1754,18 @@ function rebindSidebarEvents(projects) {
   }
 }
 
-// Count token totals for a session's children that have none yet, then update
-// their rows in place, so the rows keep their click handlers. A running child
-// is counted again once its transcript has changed, because the store is keyed
-// by that time.
+// Bring a session's child rows up to date with their token totals, changing
+// only each row's token line so the rows keep their click handlers. A count
+// already running for a child is shared, so refreshes during a long count do
+// not start another.
 async function loadChildTokenTotals(session, item) {
-  for (const child of session.children || []) {
-    const totals = childTokenTotals(session.sessionId, child)
-      || await window.api.countChildJsonlTokens(session.sessionId, child.agentId);
-    if (!totals || totals.error) continue;
-    rememberChildTokenTotals(session.sessionId, child, totals);
+  await Promise.all((session.children || []).map(async child => {
+    const totals = await childTokenTotalsCounted(session.sessionId, child, () =>
+      window.api.countChildJsonlTokens(session.sessionId, child.agentId));
+    if (!totals) return;
     const meta = item.querySelector(`.session-child-item[data-agent-id="${CSS.escape(child.agentId)}"] .session-child-meta`);
     if (meta) meta.textContent = childMetaText(child, totals);
-  }
+  }));
 }
 
 // Folder-first rebind: reuse all the directory-first bindings (the global

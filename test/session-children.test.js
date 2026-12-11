@@ -6,6 +6,8 @@ const {
   summarizeChildren,
   formatTokens,
   childMetaText,
+  childTokenTotals,
+  childTokenTotalsCounted,
 } = require('../public/session-children');
 
 const NOW = Date.parse('2026-12-11T12:00:00.000Z');
@@ -58,4 +60,58 @@ test('once counted, a child row shows its agent type and token total', () => {
 test('the wording comes from the counted totals, not from the child record', () => {
   // The scan leaves a child's own token fields at zero.
   assert.equal(childMetaText(child({ agentType: 'Explore', outputTokens: 999999 }), { inputTokens: 0, outputTokens: 0 }), 'Explore');
+});
+
+test('a child is counted once, and its totals are then kept', async () => {
+  const a = { agentId: 'c1', modified: '10' };
+  let counts = 0;
+  const count = async () => { counts += 1; return { inputTokens: 1, outputTokens: 2 }; };
+  assert.deepEqual(await childTokenTotalsCounted('counted-once', a, count), { inputTokens: 1, outputTokens: 2 });
+  assert.deepEqual(childTokenTotals('counted-once', a), { inputTokens: 1, outputTokens: 2 });
+  assert.deepEqual(await childTokenTotalsCounted('counted-once', a, count), { inputTokens: 1, outputTokens: 2 });
+  assert.equal(counts, 1);
+});
+
+test('a running child is counted again once its transcript has changed', async () => {
+  const before = { agentId: 'c1', modified: '10' };
+  const after = { agentId: 'c1', modified: '20' };
+  let counts = 0;
+  const count = async () => { counts += 1; return { inputTokens: counts, outputTokens: counts }; };
+  await childTokenTotalsCounted('recounted', before, count);
+  // The old totals no longer apply to the changed transcript.
+  assert.equal(childTokenTotals('recounted', after), null);
+  assert.deepEqual(await childTokenTotalsCounted('recounted', after, count), { inputTokens: 2, outputTokens: 2 });
+  assert.equal(counts, 2);
+});
+
+test('the same agent under a different parent is counted separately', async () => {
+  const count = async () => ({ inputTokens: 0, outputTokens: 1 });
+  await childTokenTotalsCounted('separate-parent', { agentId: 'c1', modified: '10' }, count);
+  assert.equal(childTokenTotals('other-parent', { agentId: 'c1', modified: '10' }), null);
+});
+
+test('a count already running is shared instead of started again', async () => {
+  const a = { agentId: 'c1', modified: '10' };
+  let finish;
+  let counts = 0;
+  const count = () => { counts += 1; return new Promise(resolve => { finish = resolve; }); };
+  const first = childTokenTotalsCounted('shared-count', a, count);
+  const second = childTokenTotalsCounted('shared-count', a, count);
+  // The count starts on the next tick; both callers must share that one count.
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(counts, 1);
+  finish({ inputTokens: 5, outputTokens: 5 });
+  assert.deepEqual(await first, { inputTokens: 5, outputTokens: 5 });
+  assert.deepEqual(await second, { inputTokens: 5, outputTokens: 5 });
+  assert.equal(counts, 1);
+});
+
+test('a failed count keeps the earlier totals and allows another attempt', async () => {
+  const a = { agentId: 'c1', modified: '10' };
+  await childTokenTotalsCounted('failed-count', a, async () => ({ inputTokens: 7, outputTokens: 8 }));
+  const changed = { agentId: 'c1', modified: '20' };
+  const result = await childTokenTotalsCounted('failed-count', changed, async () => ({ error: 'not found' }));
+  assert.deepEqual(result, { inputTokens: 7, outputTokens: 8 });
+  assert.equal(childTokenTotals('failed-count', changed), null);
 });
