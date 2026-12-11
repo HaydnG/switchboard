@@ -8,10 +8,14 @@
 // showSession (terminal-manager.js), confirmAndStopSession, pollActiveSessions,
 // showNewSessionPopover, openSettingsViewer, showResumeSessionDialog,
 // showJsonlViewer, showTimelineViewer, forkSession, openSession, loadProjects (app.js/dialogs.js)
+// Depends on: buildChildrenToggle, buildChildrenList (session-children.js)
 
 function slugId(slug) {
   return 'slug-' + slug.replace(/[^a-zA-Z0-9_-]/g, '_');
 }
+
+// Sessions whose child agents are listed under them in the sidebar.
+const expandedChildSessions = new Set();
 
 function groupDomId(groupId) {
   return 'group-' + String(groupId).replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -1542,7 +1546,7 @@ function rebindSidebarEvents(projects) {
     }
 
     const openSessionFromRow = (e) => {
-      if (e?.target?.closest?.('.session-actions, .session-pin, .session-health-chip, .session-summary, .session-rename-input')) return;
+      if (e?.target?.closest?.('.session-actions, .session-pin, .session-health-chip, .session-summary, .session-rename-input, .session-children-toggle, .session-children')) return;
       if (typeof isRenameUiEvent === 'function' && isRenameUiEvent(e?.target)) return;
       if (e?.detail === 2) return;
       if (e?.shiftKey || e?.metaKey || e?.ctrlKey) {
@@ -1555,10 +1559,42 @@ function rebindSidebarEvents(projects) {
     item.onclick = openSessionFromRow;
     makeButtonLike(item, openSessionFromRow, `Open ${cleanDisplayName(session.name || session.aiTitle || session.summary) || session.sessionId}`);
 
+    const childrenToggle = item.querySelector('.session-children-toggle');
+    if (childrenToggle) {
+      childrenToggle.onclick = (e) => {
+        e.stopPropagation();
+        const expanded = expandedChildSessions.has(sessionId);
+        if (expanded) expandedChildSessions.delete(sessionId);
+        else expandedChildSessions.add(sessionId);
+        const list = item.querySelector('.session-children');
+        childrenToggle.classList.toggle('expanded', !expanded);
+        childrenToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+        childrenToggle.title = expanded ? 'Show agents' : 'Hide agents';
+        if (list) list.hidden = expanded;
+        if (!expanded) loadChildTokenTotals(session, item);
+      };
+    }
+
+    // A list that is already open loads any missing totals on each refresh,
+    // so its rows keep showing them after the sidebar is redrawn.
+    if (expandedChildSessions.has(sessionId) && (session.children || []).length > 0) {
+      loadChildTokenTotals(session, item);
+    }
+
+    for (const childRow of item.querySelectorAll('.session-child-item')) {
+      const child = (session.children || []).find(one => one.agentId === childRow.dataset.agentId);
+      if (!child) continue;
+      childRow.onclick = (e) => {
+        e.stopPropagation();
+        showChildJsonlViewer(session.sessionId, child);
+      };
+    }
+
     // Drag a session row onto a group folder to assign it (property assignment
     // rather than addEventListener so morphdom-reused rows don't stack handlers).
     item.onpointerdown = (e) => {
       if (e.shiftKey || e.metaKey || e.ctrlKey) return;
+      if (e.target.closest('.session-children-toggle, .session-children')) return;
       startSidebarSessionDrag(session, item, e);
     };
 
@@ -1716,6 +1752,23 @@ function rebindSidebarEvents(projects) {
       saveCollapsedGroups();
     }
   }
+}
+
+// Bring a session's child rows up to date with their token totals, changing
+// only each row's token line so the rows keep their click handlers. A count
+// already running for a child is shared, so refreshes during a long count do
+// not start another.
+async function loadChildTokenTotals(session, item) {
+  await Promise.all((session.children || []).map(async child => {
+    const totals = await childTokenTotalsCounted(session.sessionId, child, () =>
+      window.api.countChildJsonlTokens(session.sessionId, child.agentId));
+    if (!totals) return;
+    const meta = item.querySelector(`.session-child-item[data-agent-id="${CSS.escape(child.agentId)}"] .session-child-meta`);
+    if (meta) {
+      meta.textContent = childMetaText(child, totals);
+      meta.title = `${totals.messageCount} messages`;
+    }
+  }));
 }
 
 // Folder-first rebind: reuse all the directory-first bindings (the global
@@ -1947,6 +2000,13 @@ function buildSessionItem(session) {
   row.appendChild(compactTime);
   row.appendChild(actions);
   item.appendChild(row);
+
+  if (session.children && session.children.length > 0) {
+    const open = typeof expandedChildSessions !== 'undefined' && expandedChildSessions.has(session.sessionId);
+    const toggle = buildChildrenToggle(session.children, { open }, session.sessionId);
+    item.appendChild(toggle);
+    item.appendChild(buildChildrenList(session.children, { open }, session.sessionId));
+  }
 
   return item;
 }

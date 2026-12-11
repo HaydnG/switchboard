@@ -27,6 +27,8 @@ function initCacheDb(overrides = {}) {
       getSetting() { return {}; },
       getMeta() { return null; },
       setName(id, name) { namesSet.push({ id, name }); },
+      getAllChildren() { return new Map(); },
+      replaceSessionChildren() {},
       ...overrides,
     },
   });

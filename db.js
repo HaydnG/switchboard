@@ -187,6 +187,34 @@ const migrations = [
         ON schedule_runs(scheduleId, startedAt DESC);
     `);
   },
+  // v7: Subagent (child session) index, keyed by parent session.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS session_children (
+        parentSessionId TEXT NOT NULL,
+        agentId TEXT NOT NULL,
+        agentType TEXT,
+        model TEXT,
+        summary TEXT,
+        finished INTEGER,
+        messageCount INTEGER DEFAULT 0,
+        inputTokens INTEGER DEFAULT 0,
+        outputTokens INTEGER DEFAULT 0,
+        cacheCreationTokens INTEGER DEFAULT 0,
+        cacheReadTokens INTEGER DEFAULT 0,
+        startedAt TEXT,
+        lastEntryAt TEXT,
+        modified TEXT NOT NULL,
+        PRIMARY KEY (parentSessionId, agentId)
+      );
+    `);
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS session_child_folders (
+        parentSessionId TEXT PRIMARY KEY,
+        folderModified TEXT NOT NULL
+      );
+    `);
+  },
 ];
 
 const currentDbVersion = getStoredDbVersion();
@@ -453,6 +481,26 @@ const stmts = {
       error = excluded.error
   `),
   scheduleRunDeleteBySchedule: db.prepare('DELETE FROM schedule_runs WHERE scheduleId = ?'),
+  // Child session statements
+  childrenGetAll: db.prepare('SELECT * FROM session_children ORDER BY parentSessionId, lastEntryAt DESC'),
+  childrenDeleteParent: db.prepare('DELETE FROM session_children WHERE parentSessionId = ?'),
+  childrenUpsert: db.prepare(`
+    INSERT INTO session_children (
+      parentSessionId, agentId, agentType, model, summary, finished, messageCount,
+      inputTokens, outputTokens, cacheCreationTokens, cacheReadTokens, startedAt, lastEntryAt, modified
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(parentSessionId, agentId) DO UPDATE SET
+      agentType = excluded.agentType, model = excluded.model, summary = excluded.summary,
+      finished = excluded.finished, messageCount = excluded.messageCount,
+      inputTokens = excluded.inputTokens, outputTokens = excluded.outputTokens,
+      cacheCreationTokens = excluded.cacheCreationTokens, cacheReadTokens = excluded.cacheReadTokens,
+      startedAt = excluded.startedAt, lastEntryAt = excluded.lastEntryAt, modified = excluded.modified
+  `),
+  childFolderUpsert: db.prepare(`
+    INSERT INTO session_child_folders (parentSessionId, folderModified) VALUES (?, ?)
+    ON CONFLICT(parentSessionId) DO UPDATE SET folderModified = excluded.folderModified
+  `),
+  childFolderGetAll: db.prepare('SELECT parentSessionId, folderModified FROM session_child_folders'),
   searchQuery: db.prepare(`
     SELECT search_map.id, snippet(search_fts, 1, '<mark>', '</mark>', '...', 40) as snippet
     FROM search_fts
@@ -768,6 +816,49 @@ function setSessionTags(sessionId, tags, createdAt = new Date().toISOString()) {
   return getSessionTags(sessionId);
 }
 
+// Child sessions of every parent, keyed by parent session id, each list
+// carrying the child folder's stored mtime as folderModified.
+function getAllChildren() {
+  // One entry per scanned parent, so a folder stored with no children is
+  // still known and can settle.
+  const byParent = new Map(
+    stmts.childFolderGetAll.all().map(row => [row.parentSessionId, Object.assign([], { folderModified: row.folderModified })]),
+  );
+  for (const row of stmts.childrenGetAll.all()) {
+    if (!byParent.has(row.parentSessionId)) byParent.set(row.parentSessionId, Object.assign([], { folderModified: null }));
+    byParent.get(row.parentSessionId).push(row);
+  }
+  return byParent;
+}
+
+function replaceSessionChildren(parentSessionId, children, folderModified) {
+  runWithBusyRetry(() => {
+    const replace = db.transaction(() => {
+      stmts.childrenDeleteParent.run(parentSessionId);
+      stmts.childFolderUpsert.run(parentSessionId, String(folderModified));
+      for (const child of children) {
+        stmts.childrenUpsert.run(
+          parentSessionId,
+          child.agentId,
+          child.agentType,
+          child.model,
+          child.summary,
+          child.finished === null ? null : child.finished ? 1 : 0,
+          child.messageCount,
+          child.inputTokens,
+          child.outputTokens,
+          child.cacheCreationTokens,
+          child.cacheReadTokens,
+          child.startedAt,
+          child.lastEntryAt,
+          child.modified,
+        );
+      }
+    });
+    replace();
+  });
+}
+
 function toScheduleRun(row) {
   if (!row) return null;
   return { ...row, metadata: parseJsonColumn(row.metadata) };
@@ -858,6 +949,8 @@ module.exports = {
   listScheduleRuns,
   saveScheduleRun,
   deleteScheduleRuns,
+  getAllChildren,
+  replaceSessionChildren,
   migrationBackupPath,
   closeDb,
 };

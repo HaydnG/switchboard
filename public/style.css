@@ -1865,6 +1865,111 @@ input:focus-visible {
   padding: 3px 4px;
 }
 
+/* ---- Child agents under a session ---- */
+.session-children-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 4px 3px 22px;
+  padding: 1px 8px 1px 6px;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #a3a3c2;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.07);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.session-children-toggle:hover {
+  color: #d0d0e8;
+  background: rgba(255,255,255,0.08);
+}
+
+.session-children-arrow {
+  width: 0;
+  height: 0;
+  border-left: 4px solid currentColor;
+  border-top: 3px solid transparent;
+  border-bottom: 3px solid transparent;
+  transition: transform 0.12s;
+}
+
+.session-children-toggle.expanded .session-children-arrow {
+  transform: rotate(90deg);
+}
+
+.session-children {
+  margin: 0 4px 4px 30px;
+  padding-left: 10px;
+  border-left: 1px solid rgba(255,255,255,0.1);
+}
+
+.session-child-item {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  width: 100%;
+  padding: 2px 4px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.session-child-item:hover {
+  background: rgba(255,255,255,0.06);
+}
+
+.session-child-item:focus-visible {
+  outline: 2px solid rgba(120,130,255,0.7);
+  outline-offset: -2px;
+}
+
+.session-child-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #6a6a80;
+}
+
+.session-child-item.child-running .session-child-dot {
+  background: #6fcf97;
+}
+
+.session-child-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.session-child-summary {
+  font-size: 12px;
+  color: #a8a8c0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+
+.session-child-meta {
+  font-size: 10px;
+  color: #7a7a90;
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-children-arrow {
+    transition: none;
+  }
+}
+
 .session-rename-input {
   font-size: 13px;
   color: #d0d0e8;
@@ -2760,6 +2865,17 @@ input:focus-visible {
 .grid-card-status-chip.status-idle {
   color: #8a8aa0;
   background: rgba(255,255,255,0.06);
+}
+
+.grid-card-agents-chip {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: #c4b5f4;
+  background: rgba(160,130,255,0.14);
 }
 
 .grid-card-stop-btn {

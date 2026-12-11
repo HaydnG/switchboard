@@ -117,6 +117,22 @@ export interface SwitchboardApi extends KbKnowledgeApi {
     sessionId: string,
     options?: { maxBytes?: number; maxEntries?: number },
   ) => Promise<{ entries?: unknown[]; truncated?: boolean; totalBytes?: number; error?: string }>;
+  readChildJsonl: (
+    parentSessionId: string,
+    agentId: string,
+    options?: { maxBytes?: number; maxEntries?: number },
+  ) => Promise<{ entries?: unknown[]; truncated?: boolean; totalBytes?: number; error?: string }>;
+  countChildJsonlTokens: (
+    parentSessionId: string,
+    agentId: string,
+  ) => Promise<{
+    inputTokens?: number;
+    outputTokens?: number;
+    cacheCreationTokens?: number;
+    cacheReadTokens?: number;
+    messageCount?: number;
+    error?: string;
+  }>;
   getSetting: <T = unknown>(key: string) => Promise<T | null>;
   setSetting: (key: string, value: unknown) => Promise<unknown>;
   deleteSetting: (key: string) => Promise<unknown>;
