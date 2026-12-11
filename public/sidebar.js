@@ -991,11 +991,14 @@ function appendProjectGroups(container, projects, resort, newSortedOrder, { nest
 // Shared morphdom commit: re-apply active state, diff into the live sidebar
 // (preserving collapse/expand state), persist sort order, rebind, restore focus.
 function finalizeSidebar(newSidebar, projects, newSortedOrder, folderMode) {
-  // The diff below swaps rows in place, and the browser moves focus to <body>
-  // when the focused element is replaced. Record where focus was so it can be
-  // put back on the rebuilt copy of the same control.
+  // The diff below syncs attributes from the freshly built tree, which has no
+  // tabindex yet, so Chromium blurs a keyboard-focused sidebar control to
+  // <body> without replacing it. Record where keyboard focus was so it can be
+  // put back once rebindSidebarEvents() restores the tab stop. Focus a mouse
+  // click left behind is not kept: typing should go back to the terminal.
   const focusedBefore = document.activeElement;
-  const focusWasInSidebar = !!focusedBefore?.closest('#sidebar');
+  const focusedSessionId = focusedBefore?.closest('[data-session-id]')?.dataset.sessionId ?? null;
+  const restoreKeyboardFocus = !!focusedBefore?.closest('#sidebar') && focusedBefore.matches(':focus-visible');
 
   // Re-apply active state
   if (activeSessionId) {
@@ -1057,24 +1060,19 @@ function finalizeSidebar(newSidebar, projects, newSortedOrder, folderMode) {
   if (folderMode) rebindFolderFirstEvents(projects);
   else rebindSidebarEvents(projects);
 
-  // The diff above syncs attributes from the freshly built tree, which has no
-  // tabindex yet, so Chromium blurs a focused sidebar control to <body> without
-  // replacing it. rebindSidebarEvents() puts the tab stop back afterwards, so
-  // the same node can take focus again here.
-  if (focusWasInSidebar && document.activeElement !== focusedBefore) {
-    if (focusedBefore.isConnected) {
+  if (restoreKeyboardFocus && document.activeElement !== focusedBefore) {
+    const stillSameSession = focusedBefore.isConnected
+      && (focusedBefore.closest('[data-session-id]')?.dataset.sessionId ?? null) === focusedSessionId;
+    if (stillSameSession) {
       focusedBefore.focus({ preventScroll: true });
-      return;
+    } else {
+      const row = focusedSessionId ? sidebarContent.querySelector(`[data-session-id="${focusedSessionId}"]`) : null;
+      const replacement = row
+        ? [row, ...row.querySelectorAll('button, [role="button"], [tabindex="0"]')].find(el => el.className === focusedBefore.className)
+        : null;
+      replacement?.focus({ preventScroll: true });
     }
-    const sessionId = focusedBefore.closest('[data-session-id]')?.dataset.sessionId;
-    const row = sessionId ? sidebarContent.querySelector(`[data-session-id="${sessionId}"]`) : null;
-    const replacement = row
-      ? [...row.querySelectorAll('button, [role="button"], [tabindex="0"]')].find(el => el.className === focusedBefore.className)
-      : null;
-    if (replacement) {
-      replacement.focus({ preventScroll: true });
-      return;
-    }
+    if (document.activeElement !== document.body) return;
   }
 
   // Restore terminal focus after morphdom DOM updates, but not while the user

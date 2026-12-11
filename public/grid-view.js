@@ -16,6 +16,12 @@ let gridGroupFilter = localStorage.getItem('gridGroupFilter') || 'all'; // 'all'
 // not tear down and rebuild the grid mid-gesture (it would detach the card the
 // user is holding), so refreshGridView() bails out while this is set.
 let gridInteracting = false;
+// Scroll position carried across a grid rebuild, and whether a frame callback
+// is already queued to put it back. Rebuilds can run several times in one
+// frame, and the later ones read an already emptied grid, so only the first
+// capture counts and the batch shares one restore.
+let gridScrollRestorePending = null;
+let gridScrollRestoreQueued = false;
 
 // Flexible grid layout (spec 08): per-session { order, colSpan, rowSpan } map,
 // persisted in localStorage like gridViewActive/gridStatusFilter.
@@ -1392,13 +1398,13 @@ function focusGridCard(sessionId, { reveal = true, markSeen = true } = {}) {
       if (region) toggleGridRegionCollapse(region);
     }
     card.classList.add('focused');
-    // Align the focused card to the top of the grid viewport (block:'start')
-    // rather than 'nearest' so an explicit selection always pulls the session up
-    // to the top instead of leaving it wherever it happened to sit. The scroll
-    // container's scroll-padding-top keeps it clear of the sticky region/card
-    // headers. A passive end-of-render focus (reveal:false) keeps 'nearest' to
-    // avoid yanking the view around on every re-render.
-    card.scrollIntoView({ behavior: 'smooth', block: reveal ? 'start' : 'nearest' });
+  // Align the focused card to the top of the grid viewport (block:'start')
+  // rather than 'nearest' so an explicit selection always pulls the session up
+  // to the top instead of leaving it wherever it happened to sit. The scroll
+  // container's scroll-padding-top keeps it clear of the sticky region/card
+  // headers. A passive end-of-render focus (reveal:false) keeps 'nearest' to
+  // avoid yanking the view around on every re-render.
+  card.scrollIntoView({ behavior: 'smooth', block: reveal ? 'start' : 'nearest' });
   }
   const entry = openSessions.get(sessionId);
   if (entry && (typeof isRenameInputActive !== 'function' || !isRenameInputActive())) {
@@ -1624,8 +1630,10 @@ async function ensureGridActiveSessionsMounted() {
 
 function showGridView() {
   // Every rebuild empties #terminals before refilling it, which would send the
-  // grid back to the top. Carry the position across the rebuild.
-  const scrollTop = terminalsEl.scrollTop;
+  // grid back to the top. Carry the position across the rebuild. Rebuilds can
+  // run several times in one frame, and the later ones read an emptied grid,
+  // so only the first capture of a frame counts.
+  if (gridScrollRestorePending == null) gridScrollRestorePending = terminalsEl.scrollTop;
   gridViewActive = true;
   localStorage.setItem('gridViewActive', '1');
   renderGridStatusFilters();
@@ -1640,6 +1648,7 @@ function showGridView() {
   kbViewer.style.display = 'none';
   memoryViewer.style.display = 'none';
   settingsViewer.style.display = 'none';
+  if (jsonlViewer.style.display !== 'none') rememberJsonlScroll();
   jsonlViewer.style.display = 'none';
   terminalArea.style.display = '';
 
@@ -1752,11 +1761,17 @@ function showGridView() {
   refreshTerminalRendering();
   // Focus active or first, then put the scroll position back: the passive
   // focus can scroll the container, so the restore has to come after it.
+  if (gridScrollRestoreQueued) return;
+  gridScrollRestoreQueued = true;
   requestAnimationFrame(() => {
+    gridScrollRestoreQueued = false;
     const toFocus =
       activeSessionId && sessionIds.includes(activeSessionId) ? activeSessionId : sessionIds[0];
     if (toFocus) focusGridCard(toFocus, { reveal: false, markSeen: false });
-    terminalsEl.scrollTop = scrollTop;
+    if (gridScrollRestorePending != null) {
+      terminalsEl.scrollTop = gridScrollRestorePending;
+      gridScrollRestorePending = null;
+    }
   });
 }
 

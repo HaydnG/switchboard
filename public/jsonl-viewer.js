@@ -556,7 +556,12 @@ function renderJsonlEntry(entry, toolResultMap) {
 const jsonlScrollPositions = createScrollMemory();
 
 function rememberJsonlScroll() {
-  rememberScroll(jsonlScrollPositions, jsonlViewerBody.dataset.sessionId, jsonlViewerBody.scrollTop);
+  if (jsonlViewerBody.dataset.renderedMessages !== 'true') return;
+  rememberScroll(jsonlScrollPositions, jsonlViewerBody.dataset.sessionId, {
+    scrollTop: jsonlViewerBody.scrollTop,
+    clientHeight: jsonlViewerBody.clientHeight,
+    scrollHeight: jsonlViewerBody.scrollHeight,
+  });
 }
 
 async function showJsonlViewer(session) {
@@ -572,6 +577,7 @@ async function showJsonlViewer(session) {
   const resumeScroll = recallScroll(jsonlScrollPositions, session.sessionId);
   jsonlViewerBody.replaceChildren();
   jsonlViewerBody.dataset.sessionId = session.sessionId;
+  jsonlViewerBody.dataset.renderedMessages = 'false';
 
   if (result.error) {
     jsonlViewerBody.innerHTML = '<div class="plans-empty">Error loading messages: ' + escapeHtml(result.error) + '</div>';
@@ -611,6 +617,7 @@ async function showJsonlViewer(session) {
     }
   }
 
+  if (rendered > 0) jsonlViewerBody.dataset.renderedMessages = 'true';
   if (rendered === 0 && !result.truncated) {
     jsonlViewerBody.innerHTML = '<div class="plans-empty">No messages found in this session.</div>';
   }
@@ -628,7 +635,8 @@ async function showJsonlViewer(session) {
     };
   });
 
-  // A session you have not read before opens at its newest message; a session
-  // you left partway through reopens where you left it.
+  // A session you have not read before, or left at its newest messages, opens
+  // at the newest message; one you left partway through reopens where you
+  // left it.
   jsonlViewerBody.scrollTop = resumeScroll ?? jsonlViewerBody.scrollHeight;
 }
