@@ -70,12 +70,16 @@ function refreshSessionChildren({ runtime, sessionsDir, folder, session, stored 
   if (!runtime.childFolder) return false;
   const childFolder = runtime.childFolder(sessionsDir, folder, session);
   if (!childFolder) return false;
-  if (isSettled(stored, folderMtimeMs(childFolder))) return false;
-  // A folder with no child files is stored as an empty list with its current
-  // folder time, so it settles until the folder changes again.
+  // The folder's time is read before its contents. A child created after this
+  // point moves the folder time on, so the next pass sees that the folder has
+  // changed and lists it again.
+  const folderMs = folderMtimeMs(childFolder);
+  if (isSettled(stored, folderMs)) return false;
+  // A folder with no child files is stored as an empty list with its folder
+  // time, so it settles until the folder changes again.
   const newestFileMs = newestMtimeMs(runtime, childFolder);
   if (newestFileMs === 0 && stored.length === 0) {
-    store(session.sessionId, [], folderMtimeMs(childFolder));
+    store(session.sessionId, [], folderMs);
     return false;
   }
   if (budget && budget.reads >= budget.limit) return false;

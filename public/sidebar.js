@@ -1764,7 +1764,10 @@ async function loadChildTokenTotals(session, item) {
       window.api.countChildJsonlTokens(session.sessionId, child.agentId));
     if (!totals) return;
     const meta = item.querySelector(`.session-child-item[data-agent-id="${CSS.escape(child.agentId)}"] .session-child-meta`);
-    if (meta) meta.textContent = childMetaText(child, totals);
+    if (meta) {
+      meta.textContent = childMetaText(child, totals);
+      meta.title = `${totals.messageCount} messages`;
+    }
   }));
 }
 

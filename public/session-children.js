@@ -20,44 +20,48 @@
   }
 
   // Token totals are counted from a child's transcript separately from the
-  // scan. One entry per child holds the totals and the time its transcript was
-  // at when they were counted. A running child is counted again once it has
-  // written more, and the earlier totals are still shown until the new count
-  // arrives. An entry also holds the count in progress, so refreshes during a
-  // long count do not start another for the same file.
+  // scan. One entry per child holds the totals, the transcript time they were
+  // counted at, and a count in progress when one is running.
   const tokenTotals = new Map();
 
   function tokenKey(parentSessionId, child) {
     return `${parentSessionId}:${child.agentId}`;
   }
 
-  // The count for a child whose transcript is at the time it was counted, or
-  // null once the transcript has changed or was never counted.
+  // The totals counted for a child so far. A running child's earlier totals
+  // stay on its row while a new count runs, and come back if that count fails.
   function childTokenTotals(parentSessionId, child) {
-    const entry = tokenTotals.get(tokenKey(parentSessionId, child));
-    if (!entry || entry.modified !== String(child.modified || '')) return null;
-    return entry.totals;
+    return tokenTotals.get(tokenKey(parentSessionId, child))?.totals || null;
   }
 
-  // Resolves to the current totals, counting them first when needed. While
-  // that count runs, the same promise is returned to every caller. The
-  // earlier totals are returned if the count fails, and left out of date so
-  // the count is tried again later.
+  // Resolves to totals current for the child's transcript time, counting them
+  // first when none are. Every caller during a count shares that one count.
   function childTokenTotalsCounted(parentSessionId, child, count) {
     const key = tokenKey(parentSessionId, child);
     const modified = String(child.modified || '');
     const entry = tokenTotals.get(key);
     if (entry?.counting) return entry.counting;
-    if (entry && entry.modified === modified) return Promise.resolve(entry.totals);
-    const previous = entry?.totals || null;
+    if (entry && entry.modified === modified && entry.totals) return Promise.resolve(entry.totals);
+    const settled = { modified: entry?.modified ?? null, totals: entry?.totals ?? null, counting: null };
     const counting = Promise.resolve()
       .then(count)
-      .then(totals => {
-        if (!totals || totals.error) return previous;
-        tokenTotals.set(key, { modified, totals, counting: null });
-        return totals;
-      });
-    tokenTotals.set(key, { modified: null, totals: previous, counting });
+      .then(
+        totals => {
+          if (!totals || totals.error) {
+            // Leave the entry as it was, so a later call counts again.
+            tokenTotals.set(key, settled);
+            return settled.totals;
+          }
+          const current = { modified, totals, counting: null };
+          tokenTotals.set(key, current);
+          return totals;
+        },
+        () => {
+          tokenTotals.set(key, settled);
+          return settled.totals;
+        },
+      );
+    tokenTotals.set(key, { modified: null, totals: settled.totals, counting });
     return counting;
   }
 

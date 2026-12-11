@@ -78,8 +78,8 @@ test('a running child is counted again once its transcript has changed', async (
   let counts = 0;
   const count = async () => { counts += 1; return { inputTokens: counts, outputTokens: counts }; };
   await childTokenTotalsCounted('recounted', before, count);
-  // The old totals no longer apply to the changed transcript.
-  assert.equal(childTokenTotals('recounted', after), null);
+  // The earlier totals stay available while the new count runs.
+  assert.deepEqual(childTokenTotals('recounted', after), { inputTokens: 1, outputTokens: 1 });
   assert.deepEqual(await childTokenTotalsCounted('recounted', after, count), { inputTokens: 2, outputTokens: 2 });
   assert.equal(counts, 2);
 });
@@ -113,5 +113,11 @@ test('a failed count keeps the earlier totals and allows another attempt', async
   const changed = { agentId: 'c1', modified: '20' };
   const result = await childTokenTotalsCounted('failed-count', changed, async () => ({ error: 'not found' }));
   assert.deepEqual(result, { inputTokens: 7, outputTokens: 8 });
-  assert.equal(childTokenTotals('failed-count', changed), null);
+  assert.deepEqual(childTokenTotals('failed-count', changed), { inputTokens: 7, outputTokens: 8 });
+  // A later call counts again rather than repeating the failed result.
+  const changedAgain = { agentId: 'c1', modified: '30' };
+  let attempts = 0;
+  assert.deepEqual(await childTokenTotalsCounted('failed-count', changedAgain, async () => { attempts += 1; return { inputTokens: 9, outputTokens: 9 }; }), { inputTokens: 9, outputTokens: 9 });
+  assert.equal(attempts, 1);
+  assert.deepEqual(childTokenTotals('failed-count', changedAgain), { inputTokens: 9, outputTokens: 9 });
 });
