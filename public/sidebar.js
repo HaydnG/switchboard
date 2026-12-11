@@ -1587,6 +1587,7 @@ function rebindSidebarEvents(projects) {
     // rather than addEventListener so morphdom-reused rows don't stack handlers).
     item.onpointerdown = (e) => {
       if (e.shiftKey || e.metaKey || e.ctrlKey) return;
+      if (e.target.closest('.session-children-toggle, .session-children')) return;
       startSidebarSessionDrag(session, item, e);
     };
 

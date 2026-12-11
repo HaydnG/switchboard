@@ -1507,11 +1507,21 @@ function updateGridCardStatuses() {
       if (name.textContent !== displayName) name.textContent = displayName;
     }
     const agentsLabel = summarizeChildren(session.children);
-    const agentsChip = card.querySelector('.grid-card-agents-chip');
-    if (agentsLabel && agentsChip) {
-      const hover = session.children.map(child => child.summary).join('\n');
-      if (agentsChip.textContent !== agentsLabel) agentsChip.textContent = agentsLabel;
-      if (agentsChip.title !== hover) agentsChip.title = hover;
+    let agentsChip = card.querySelector('.grid-card-agents-chip');
+    if (agentsLabel && !agentsChip) {
+      agentsChip = document.createElement('span');
+      agentsChip.className = 'grid-card-agents-chip';
+      const statusChip = card.querySelector('.grid-card-status-chip');
+      if (statusChip) statusChip.after(agentsChip);
+      else card.querySelector('.grid-card-header')?.appendChild(agentsChip);
+    }
+    if (agentsChip) {
+      if (!agentsLabel) agentsChip.remove();
+      else {
+        const hover = session.children.map(child => child.summary).join('\n');
+        if (agentsChip.textContent !== agentsLabel) agentsChip.textContent = agentsLabel;
+        if (agentsChip.title !== hover) agentsChip.title = hover;
+      }
     }
     const dot = card.querySelector('.grid-card-dot');
     if (dot)
