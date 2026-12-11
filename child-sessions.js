@@ -107,7 +107,7 @@ function readClaudeChild(filePath, parentSessionId) {
     agentType: meta.agentType || null,
     model: meta.model || null,
     summary: summary.slice(0, 120),
-    finished: meta.finished === true,
+    finished: typeof meta.finished === 'boolean' ? meta.finished : null,
     ...(edges ? span(edges) : { startedAt: null, lastEntryAt: null }),
     messageCount: 0,
     inputTokens: 0,

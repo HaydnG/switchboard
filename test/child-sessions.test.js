@@ -41,13 +41,15 @@ test('a Claude child reads its description, type, model and finished state from 
   assert.equal(child.lastEntryAt, '2026-12-04T22:19:30.670Z');
 });
 
-test('a Claude child still running is not marked finished', (t) => {
+test('a Claude child with no finish state recorded leaves running to be decided by its last entry', (t) => {
   const dir = tempDir(t);
   const file = path.join(dir, 'agent-d4.jsonl');
   writeLines(file, [{ type: 'user', timestamp: '2026-12-05T10:00:00.000Z', message: { role: 'user', content: 'Still working' } }]);
   fs.writeFileSync(path.join(dir, 'agent-d4.meta.json'), JSON.stringify({ agentType: 'Explore', description: 'Look around' }));
   const child = readChildTranscript(file, 'claude', 'p');
-  assert.equal(child.finished, false);
+  // Recording "not finished" here would show the child as running forever.
+  assert.equal(child.finished, null);
+  assert.equal(child.lastEntryAt, '2026-12-05T10:00:00.000Z');
   assert.equal(child.summary, 'Look around');
 });
 
