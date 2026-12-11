@@ -904,6 +904,15 @@ function appendProjectGroups(container, projects, resort, newSortedOrder, { nest
     settingsBtn.innerHTML = ICONS.gear(16);
     header.appendChild(settingsBtn);
 
+    const pinBtn = document.createElement('button');
+    pinBtn.type = 'button';
+    const pinned = isProjectPinned(pinnedProjects, project.projectPath);
+    pinBtn.className = 'project-pin-btn' + (pinned ? ' pinned' : '');
+    pinBtn.title = pinned ? 'Unpin project' : 'Pin project';
+    pinBtn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+    pinBtn.innerHTML = ICONS.pin(14);
+    header.appendChild(pinBtn);
+
     const archiveGroupBtn = document.createElement('button');
     archiveGroupBtn.className = 'project-archive-btn';
     archiveGroupBtn.title = 'Archive all sessions';
@@ -1114,6 +1123,8 @@ function renderProjects(projects, resort) {
       return 0;
     });
   }
+  // Pinned projects sit above the rest whatever the saved order says.
+  projects = orderProjectsByPin(projects, pinnedProjects);
   // projects are now in the correct order (data order for resort, preserved order otherwise)
 
   const newSortedOrder = [];
@@ -1311,6 +1322,18 @@ function rebindSidebarEvents(projects) {
       };
     }
     const archiveGroupBtn = header.querySelector('.project-archive-btn');
+    const pinBtn = header.querySelector('.project-pin-btn');
+    if (pinBtn) {
+      pinBtn.onclick = async (e) => {
+        e.stopPropagation();
+        pinnedProjects = togglePinnedProject(pinnedProjects, project.projectPath);
+        const global = (await window.api.getSetting('global')) || {};
+        global.pinnedProjects = pinnedProjects;
+        await window.api.setSetting('global', global);
+        refreshSidebar({ resort: true });
+      };
+    }
+
     if (archiveGroupBtn) {
       archiveGroupBtn.onclick = async (e) => {
         e.stopPropagation();
@@ -1354,7 +1377,7 @@ function rebindSidebarEvents(projects) {
       };
     }
     const toggleProject = (e) => {
-      if (e.target.closest('.project-new-btn') || e.target.closest('.project-archive-btn') || e.target.closest('.project-settings-btn') || e.target.closest('.project-schedule-btn') || e.target.closest('.project-remap-btn')) return;
+      if (e.target.closest('.project-new-btn') || e.target.closest('.project-archive-btn') || e.target.closest('.project-settings-btn') || e.target.closest('.project-schedule-btn') || e.target.closest('.project-remap-btn') || e.target.closest('.project-pin-btn')) return;
       header.classList.toggle('collapsed');
     };
     header.onclick = toggleProject;

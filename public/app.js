@@ -227,6 +227,7 @@ async function launchAllInGroup(groupId) {
 }
 let showArchived = false;
 let showStarredOnly = false;
+let pinnedProjects = [];
 let showRunningOnly = false;
 let showTodayOnly = false;
 let showAttentionPanel = localStorage.getItem('showAttentionPanel') === '1';
@@ -2620,6 +2621,7 @@ setTimeout(() => {
     if (global.sessionMaxAgeDays) {
       sessionMaxAgeDays = global.sessionMaxAgeDays;
     }
+    pinnedProjects = Array.isArray(global.pinnedProjects) ? global.pinnedProjects : [];
     if (global.terminalTheme && TERMINAL_THEMES[global.terminalTheme]) {
       currentThemeName = global.terminalTheme;
       TERMINAL_THEME = getTerminalTheme();
