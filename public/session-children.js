@@ -126,6 +126,9 @@
     for (const child of children) {
       const row = buildChildRow(child, childTokenTotals(sessionId, child));
       row.dataset.parentSessionId = sessionId;
+      // A stable id lets the sidebar's diff keep each row with its own agent
+      // when a refresh re-sorts the children, so a focused row stays put.
+      row.id = 'child-' + sessionId + '-' + child.agentId.replace(/[^\w-]/g, '_');
       list.appendChild(row);
     }
     return list;
