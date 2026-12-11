@@ -635,8 +635,7 @@ async function showJsonlViewer(session) {
     };
   });
 
-  // A session you have not read before, or left at its newest messages, opens
-  // at the newest message; one you left partway through reopens where you
-  // left it.
+  // A session left partway through reopens where it was left; any other opens
+  // at its newest message.
   jsonlViewerBody.scrollTop = resumeScroll ?? jsonlViewerBody.scrollHeight;
 }

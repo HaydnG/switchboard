@@ -991,11 +991,10 @@ function appendProjectGroups(container, projects, resort, newSortedOrder, { nest
 // Shared morphdom commit: re-apply active state, diff into the live sidebar
 // (preserving collapse/expand state), persist sort order, rebind, restore focus.
 function finalizeSidebar(newSidebar, projects, newSortedOrder, folderMode) {
-  // The diff below syncs attributes from the freshly built tree, which has no
-  // tabindex yet, so Chromium blurs a keyboard-focused sidebar control to
-  // <body> without replacing it. Record where keyboard focus was so it can be
-  // put back once rebindSidebarEvents() restores the tab stop. Focus a mouse
-  // click left behind is not kept: typing should go back to the terminal.
+  // The diff strips tabindex from the freshly built rows, which blurs a
+  // keyboard-focused sidebar control to <body>; record it so focus can return
+  // after rebindSidebarEvents() restores the tab stop. Focus left by a mouse
+  // click is not kept, so typing goes back to the terminal.
   const focusedBefore = document.activeElement;
   const focusedSessionId = focusedBefore?.closest('[data-session-id]')?.dataset.sessionId ?? null;
   const restoreKeyboardFocus = !!focusedBefore?.closest('#sidebar') && focusedBefore.matches(':focus-visible');
