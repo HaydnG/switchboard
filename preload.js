@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('api', {
   search: (type, query, titleOnly) => ipcRenderer.invoke('search', type, query, titleOnly),
   readSessionJsonl: (sessionId, options) => ipcRenderer.invoke('read-session-jsonl', sessionId, options),
   readChildJsonl: (parentSessionId, agentId, options) => ipcRenderer.invoke('read-child-jsonl', parentSessionId, agentId, options),
+  countChildJsonlTokens: (parentSessionId, agentId) => ipcRenderer.invoke('count-child-jsonl-tokens', parentSessionId, agentId),
 
   // Settings
   getSetting: (key) => ipcRenderer.invoke('get-setting', key),

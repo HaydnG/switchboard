@@ -819,16 +819,14 @@ function setSessionTags(sessionId, tags, createdAt = new Date().toISOString()) {
 // Child sessions of every parent, keyed by parent session id, each list
 // carrying the child folder's stored mtime as folderModified.
 function getAllChildren() {
-  const byParent = new Map();
-  const folderModified = new Map(
-    stmts.childFolderGetAll.all().map(row => [row.parentSessionId, row.folderModified]),
+  // One entry per scanned parent, so a folder stored with no children is
+  // still known and can settle.
+  const byParent = new Map(
+    stmts.childFolderGetAll.all().map(row => [row.parentSessionId, Object.assign([], { folderModified: row.folderModified })]),
   );
   for (const row of stmts.childrenGetAll.all()) {
-    if (!byParent.has(row.parentSessionId)) byParent.set(row.parentSessionId, []);
+    if (!byParent.has(row.parentSessionId)) byParent.set(row.parentSessionId, Object.assign([], { folderModified: null }));
     byParent.get(row.parentSessionId).push(row);
-  }
-  for (const [parentSessionId, children] of byParent) {
-    children.folderModified = folderModified.get(parentSessionId) || null;
   }
   return byParent;
 }

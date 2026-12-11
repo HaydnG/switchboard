@@ -46,10 +46,11 @@ function storedFolderMs(stored) {
   return Number(stored.folderModified) || 0;
 }
 
+// A parent with no children settles on its folder time alone, so a folder
+// that holds only non-child files is not listed on every pass.
 function isSettled(stored, folderMs, now = Date.now()) {
-  return stored.length > 0
-    && folderMs === storedFolderMs(stored)
-    && now - newestStoredMs(stored) > SETTLED_AFTER_MS;
+  if (folderMs !== storedFolderMs(stored)) return false;
+  return stored.length === 0 || now - newestStoredMs(stored) > SETTLED_AFTER_MS;
 }
 
 function newestStoredMs(stored) {
@@ -65,12 +66,19 @@ function newestStoredMs(stored) {
  * Re-read and store the children of one parent when a child transcript changed.
  * Returns true when they were replaced.
  */
-function refreshSessionChildren({ runtime, sessionsDir, folder, session, stored = [], store }) {
+function refreshSessionChildren({ runtime, sessionsDir, folder, session, stored = [], store, budget }) {
   if (!runtime.childFolder) return false;
   const childFolder = runtime.childFolder(sessionsDir, folder, session);
   if (!childFolder) return false;
   if (isSettled(stored, folderMtimeMs(childFolder))) return false;
-  if (newestMtimeMs(runtime, childFolder) <= newestStoredMs(stored)) return false;
+  // A folder with no child files is stored as an empty list, so it settles too.
+  const newestFileMs = newestMtimeMs(runtime, childFolder);
+  if (newestFileMs === 0 && stored.length === 0 && storedFolderMs(stored) === 0) {
+    store(session.sessionId, [], folderMtimeMs(childFolder));
+    return false;
+  }
+  if (budget && budget.reads >= budget.limit) return false;
+  if (newestFileMs <= newestStoredMs(stored)) return false;
   const children = readChildren(runtime, sessionsDir, folder, session).map(child => ({
     ...child,
     // Stored as the raw mtime so it compares exactly with newestMtimeMs.

@@ -210,21 +210,29 @@ function reconcileDir(runtime) {
 }
 
 // Re-read the children of any parent whose child transcripts changed since they
-// were last stored.
+// were last stored. Reading children parses whole transcripts, so only a few
+// parents are read per pass; the checks that read no transcript are unlimited.
+const CHILD_READS_PER_PASS = 4;
+
 function reconcileChildren(runtime) {
   const sessionsDir = sessionsDirFor(runtime);
   if (!sessionsDir) return;
   const childrenByParent = getAllChildren();
+  let reads = 0;
   for (const row of getAllCached()) {
     if ((row.runtime || 'claude') !== runtime.id) continue;
-    refreshSessionChildren({
+    if (refreshSessionChildren({
       runtime,
       sessionsDir,
       folder: row.folder,
       session: { sessionId: row.sessionId, sessionFile: row.sessionFile },
       stored: childrenByParent.get(row.sessionId) || [],
       store: replaceSessionChildren,
-    });
+      budget: { reads, limit: CHILD_READS_PER_PASS },
+    })) {
+      reads += 1;
+      if (reads >= CHILD_READS_PER_PASS) return;
+    }
   }
 }
 

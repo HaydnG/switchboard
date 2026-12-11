@@ -33,9 +33,10 @@ test('a Claude child reads its description, type, model and finished state from 
   assert.equal(child.model, 'opus');
   assert.equal(child.summary, 'Fix the flaky test');
   assert.equal(child.finished, true);
-  assert.equal(child.inputTokens, 10);
-  assert.equal(child.outputTokens, 20);
-  assert.equal(child.messageCount, 2);
+  // The scan reads only the ends of a transcript, so token totals stay at zero.
+  assert.equal(child.inputTokens, 0);
+  assert.equal(child.outputTokens, 0);
+  assert.equal(child.messageCount, 0);
   assert.equal(child.startedAt, '2026-12-04T21:12:30.498Z');
   assert.equal(child.lastEntryAt, '2026-12-04T22:19:30.670Z');
 });
@@ -83,8 +84,8 @@ test('an omp child names its parent and has the task wrapper stripped from its s
   assert.equal(child.parentSessionId, 'parent-uuid');
   assert.equal(child.summary, 'Find the evidence.');
   assert.equal(child.finished, null);
-  assert.equal(child.inputTokens, 5);
-  assert.equal(child.outputTokens, 7);
+  assert.equal(child.inputTokens, 0);
+  assert.equal(child.outputTokens, 0);
 });
 
 test('an omp file that names no parent session is not a child', (t) => {

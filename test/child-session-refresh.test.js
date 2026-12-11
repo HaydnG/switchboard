@@ -103,3 +103,26 @@ test('a runtime without child support stores nothing', (t) => {
   p.writeChild('Child.jsonl', 'Do the thing');
   assert.equal(refreshSessionChildren({ ...p, runtime: { id: 'other' }, stored: [], store: () => { throw new Error('must not store'); } }), false);
 });
+
+test('a folder with no child files is stored once as empty and then left alone', (t) => {
+  const p = makeParent(t);
+  // Only a file that is not a child transcript, as omp folders often hold.
+  fs.writeFileSync(path.join(p.childDir, '__advisor.jsonl'), JSON.stringify({ type: 'session', id: 'adv' }) + '\n');
+  const stores = [];
+  const store = (id, kids, folderMs) => stores.push({ id, kids, folderMs });
+  assert.equal(refreshSessionChildren({ ...p, runtime, stored: [], store }), false);
+  assert.equal(stores.length, 1);
+  assert.deepEqual(stores[0].kids, []);
+  const storedEmpty = Object.assign([], { folderModified: String(stores[0].folderMs) });
+  assert.equal(refreshSessionChildren({ ...p, runtime, stored: storedEmpty, store: () => { throw new Error('must not list again'); } }), false);
+});
+
+test('a child appearing in a stored empty folder is picked up', (t) => {
+  const p = makeParent(t);
+  const first = [];
+  refreshSessionChildren({ ...p, runtime, stored: [], store: (id, kids, folderMs) => first.push({ kids, folderMs }) });
+  p.writeChild('Child.jsonl', 'A task started later', '2026-12-05T09:00:00.000Z');
+  const second = [];
+  assert.equal(refreshSessionChildren({ ...p, runtime, stored: Object.assign([], { folderModified: String(first[0].folderMs) }), store: (id, kids) => second.push(kids) }), true);
+  assert.equal(second[0][0].summary, 'A task started later');
+});

@@ -1,11 +1,5 @@
 const fs = require('fs');
 const path = require('path');
-const {
-  addUsageTotals,
-  isUserMessage,
-  isAssistantMessage,
-  messageText,
-} = require('./agent-runtimes/jsonl-utils');
 
 // A subagent (helper agent spawned by a main session for one job) keeps its own
 // transcript beside its parent. Claude stores it at
@@ -15,6 +9,10 @@ const {
 
 // omp opens every child's task with this wrapper line before the task itself.
 const OMP_TASK_PREFIX = 'Complete assignment thoroughly:';
+// Only the ends of a transcript are read. Child transcripts run to tens of
+// megabytes and one parent can have dozens, so the index never parses them in
+// full; token totals are added only when a child's transcript is opened.
+const EDGE_BYTES = 16 * 1024;
 
 function readJsonFile(filePath) {
   try {
@@ -24,8 +22,60 @@ function readJsonFile(filePath) {
   }
 }
 
-function firstUserText(lines) {
-  for (const entry of lines) {
+function parseLines(text, { skipIncompleteFirstLine } = {}) {
+  const lines = text.split('\n');
+  if (skipIncompleteFirstLine) lines.shift();
+  const entries = [];
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    try { entries.push(JSON.parse(line)); } catch {}
+  }
+  return entries;
+}
+
+function readEdges(filePath) {
+  let fd;
+  try {
+    fd = fs.openSync(filePath, 'r');
+  } catch {
+    return null;
+  }
+  try {
+    const size = fs.fstatSync(fd).size;
+    const read = (position, length, skipIncompleteFirstLine) => {
+      const buffer = Buffer.alloc(length);
+      fs.readSync(fd, buffer, 0, length, position);
+      return parseLines(buffer.toString('utf8'), { skipIncompleteFirstLine });
+    };
+    const headLength = Math.min(size, EDGE_BYTES);
+    const head = read(0, headLength, false);
+    // A transcript no longer than one block holds its own last line.
+    const tail = size > headLength ? read(size - EDGE_BYTES, EDGE_BYTES, true) : head;
+    return { head, tail };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function isUserMessage(entry) {
+  return entry.type === 'user' || (entry.type === 'message' && entry.message?.role === 'user');
+}
+
+function messageText(entry) {
+  if (typeof entry.message === 'string') return entry.message;
+  return contentToText(entry.message?.content);
+}
+
+function contentToText(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content.map(part => (typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : '')).join(' ');
+  }
+  return typeof content?.text === 'string' ? content.text : '';
+}
+
+function firstUserText(entries) {
+  for (const entry of entries) {
     if (!isUserMessage(entry)) continue;
     const text = messageText(entry).trim();
     if (text) return text;
@@ -33,51 +83,23 @@ function firstUserText(lines) {
   return '';
 }
 
-function readUsageAndCounts(lines) {
-  const usageTotals = { inputTokens: 0, outputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0 };
-  let messageCount = 0;
-  let startedAt = null;
-  let lastEntryAt = null;
-  for (const entry of lines) {
-    if (entry.timestamp) {
-      const timestamp = new Date(entry.timestamp);
-      if (!Number.isNaN(timestamp.getTime())) {
-        const iso = timestamp.toISOString();
-        if (!startedAt || timestamp < new Date(startedAt)) startedAt = iso;
-        if (!lastEntryAt || timestamp > new Date(lastEntryAt)) lastEntryAt = iso;
-      }
-    }
-    addUsageTotals(usageTotals, entry.usage);
-    addUsageTotals(usageTotals, entry.message?.usage);
-    if (isUserMessage(entry) || isAssistantMessage(entry)) messageCount++;
-  }
-  return { ...usageTotals, messageCount, startedAt, lastEntryAt };
-}
-
-function parseLines(content) {
-  const lines = [];
-  for (const line of content.split('\n')) {
-    if (!line.trim()) continue;
-    try { lines.push(JSON.parse(line)); } catch {}
-  }
-  return lines;
-}
-
-function readLines(filePath) {
-  let content;
-  try {
-    content = fs.readFileSync(filePath, 'utf8');
-  } catch {
-    return null;
-  }
-  return parseLines(content);
+// Start and end times come from the first and last lines. The last line's own
+// timestamp is not the newest one when output was written out of order, but
+// for showing when a child was last active it is close enough and free.
+function span(edges) {
+  const first = edges.head.find(entry => entry.timestamp);
+  const last = [...edges.tail].reverse().find(entry => entry.timestamp);
+  return {
+    startedAt: first ? new Date(first.timestamp).toISOString() : null,
+    lastEntryAt: last ? new Date(last.timestamp).toISOString() : null,
+  };
 }
 
 function readClaudeChild(filePath, parentSessionId) {
   const meta = readJsonFile(filePath.replace(/\.jsonl$/, '.meta.json')) || {};
-  const lines = readLines(filePath);
-  if (!lines) return null;
-  const summary = meta.description || firstUserText(lines);
+  const edges = readEdges(filePath);
+  if (!edges && meta.description === undefined) return null;
+  const summary = meta.description || firstUserText(edges?.head) || firstUserText(edges?.tail);
   if (!summary) return null;
   return {
     agentId: path.basename(filePath, '.jsonl').replace(/^agent-/, ''),
@@ -86,16 +108,28 @@ function readClaudeChild(filePath, parentSessionId) {
     model: meta.model || null,
     summary: summary.slice(0, 120),
     finished: meta.finished === true,
-    ...readUsageAndCounts(lines),
+    ...(edges ? span(edges) : { startedAt: null, lastEntryAt: null }),
+    messageCount: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheCreationTokens: 0,
+    cacheReadTokens: 0,
   };
 }
 
+// A child whose task is known from its metadata needs no transcript read; its
+// times are the file's own.
+function fileTimes(filePath) {
+  const stat = fs.statSync(filePath);
+  return { startedAt: stat.birthtime.toISOString(), lastEntryAt: stat.mtime.toISOString() };
+}
+
 function readOmpChild(filePath, parentSessionId) {
-  const lines = readLines(filePath);
-  if (!lines) return null;
+  const edges = readEdges(filePath);
+  if (!edges) return null;
   // The child names its parent file; only index it under that parent.
-  if (!lines.some(entry => entry.type === 'session' && entry.parentSession)) return null;
-  let summary = firstUserText(lines);
+  if (![...edges.head, ...edges.tail].some(entry => entry.type === 'session' && entry.parentSession)) return null;
+  let summary = firstUserText(edges.head);
   if (summary.startsWith(OMP_TASK_PREFIX)) summary = summary.slice(OMP_TASK_PREFIX.length).trim();
   if (!summary) return null;
   return {
@@ -105,7 +139,12 @@ function readOmpChild(filePath, parentSessionId) {
     model: null,
     summary: summary.slice(0, 120),
     finished: null,
-    ...readUsageAndCounts(lines),
+    ...span(edges),
+    messageCount: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheCreationTokens: 0,
+    cacheReadTokens: 0,
   };
 }
 

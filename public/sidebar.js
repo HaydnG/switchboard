@@ -1571,6 +1571,7 @@ function rebindSidebarEvents(projects) {
         childrenToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
         childrenToggle.title = expanded ? 'Show agents' : 'Hide agents';
         if (list) list.hidden = expanded;
+        if (!expanded) loadChildTokenTotals(session, item);
       };
     }
 
@@ -1744,6 +1745,26 @@ function rebindSidebarEvents(projects) {
       collapsedUserGroup.classList.remove('collapsed');
       saveCollapsedGroups();
     }
+  }
+}
+
+// Token totals per child, counted once from the child's transcript the first
+// time its list is opened.
+const childTokenTotals = new Map();
+
+async function loadChildTokenTotals(session, item) {
+  for (const child of session.children || []) {
+    const key = `${session.sessionId}:${child.agentId}`;
+    if (!childTokenTotals.has(key)) {
+      childTokenTotals.set(key, await window.api.countChildJsonlTokens(session.sessionId, child.agentId));
+    }
+    const totals = childTokenTotals.get(key);
+    const row = item.querySelector(`.session-child-item[data-agent-id="${CSS.escape(child.agentId)}"] .session-child-meta`);
+    if (!row || !totals || totals.error) continue;
+    const tokens = formatTokens(Number(totals.outputTokens) + Number(totals.inputTokens));
+    const label = child.agentType || 'agent';
+    row.textContent = tokens === '0' ? label : `${label} · ${tokens} tok`;
+    row.title = `${totals.messageCount} messages`;
   }
 }
 

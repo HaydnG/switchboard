@@ -67,6 +67,7 @@ const {
 const { ensureProjectSessionFolder } = require('./seed-project-session');
 const { readJsonlFile } = require('./jsonl-read');
 const { childFileName } = require('./child-session-refresh');
+const { countTranscriptFileTokens } = require('./transcript-tokens');
 
 
 
@@ -1610,6 +1611,29 @@ ipcMain.handle('read-child-jsonl', (event, parentSessionId, agentId, options) =>
   try {
     const { entries, truncated, totalBytes } = readJsonlFile(jsonlPath, options || {});
     return { entries, truncated, totalBytes };
+  } catch (err) {
+    return { error: err.message };
+  }
+});
+
+// Token totals for one child agent, counted from its whole transcript.
+ipcMain.handle('count-child-jsonl-tokens', async (event, parentSessionId, agentId) => {
+  if (!isTrustedMainFrame(event, 'count-child-jsonl-tokens')) {
+    return { error: 'operation rejected' };
+  }
+  const cached = getCachedSession(parentSessionId);
+  if (!cached) return { error: 'Session not found in cache' };
+  const runtime = getRuntime(cached.runtime);
+  if (!runtime.childFolder || !/^[\w.-]{1,120}$/.test(String(agentId))) {
+    return { error: 'Child session not found' };
+  }
+  const childFolder = runtime.childFolder(runtime.sessionsDir, cached.folder, {
+    sessionId: parentSessionId,
+    sessionFile: cached.sessionFile,
+  });
+  const jsonlPath = path.join(childFolder, childFileName(runtime, String(agentId)));
+  try {
+    return await countTranscriptFileTokens(jsonlPath);
   } catch (err) {
     return { error: err.message };
   }
