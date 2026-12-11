@@ -1575,6 +1575,12 @@ function rebindSidebarEvents(projects) {
       };
     }
 
+    // A list that is already open loads any missing totals on each refresh,
+    // so its rows keep showing them after the sidebar is redrawn.
+    if (expandedChildSessions.has(sessionId) && (session.children || []).length > 0) {
+      loadChildTokenTotals(session, item);
+    }
+
     for (const childRow of item.querySelectorAll('.session-child-item')) {
       const child = (session.children || []).find(one => one.agentId === childRow.dataset.agentId);
       if (!child) continue;
@@ -1748,24 +1754,23 @@ function rebindSidebarEvents(projects) {
   }
 }
 
-// Token totals per child, counted once from the child's transcript the first
-// time its list is opened.
-const childTokenTotals = new Map();
-
+// Count token totals for a session's children that have none yet, then redraw
+// their rows so the totals show. A running child is counted again once its
+// transcript has changed, because the store is keyed by that time.
 async function loadChildTokenTotals(session, item) {
+  let counted = false;
   for (const child of session.children || []) {
-    const key = `${session.sessionId}:${child.agentId}`;
-    if (!childTokenTotals.has(key)) {
-      childTokenTotals.set(key, await window.api.countChildJsonlTokens(session.sessionId, child.agentId));
-    }
-    const totals = childTokenTotals.get(key);
-    const row = item.querySelector(`.session-child-item[data-agent-id="${CSS.escape(child.agentId)}"] .session-child-meta`);
-    if (!row || !totals || totals.error) continue;
-    const tokens = formatTokens(Number(totals.outputTokens) + Number(totals.inputTokens));
-    const label = child.agentType || 'agent';
-    row.textContent = tokens === '0' ? label : `${label} · ${tokens} tok`;
-    row.title = `${totals.messageCount} messages`;
+    if (childTokenTotals(session.sessionId, child)) continue;
+    const totals = await window.api.countChildJsonlTokens(session.sessionId, child.agentId);
+    if (!totals || totals.error) continue;
+    rememberChildTokenTotals(session.sessionId, child, totals);
+    counted = true;
   }
+  if (!counted) return;
+  const list = item.querySelector('.session-children');
+  if (!list) return;
+  const open = !list.hidden;
+  list.replaceWith(buildChildrenList(session.children, { open }, session.sessionId));
 }
 
 // Folder-first rebind: reuse all the directory-first bindings (the global

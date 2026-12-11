@@ -19,6 +19,23 @@
     return child.agentType || child.model || 'agent';
   }
 
+  // Token totals are counted from a child's transcript separately from the
+  // scan. They are kept under the child and the time its transcript last
+  // changed, so a running child is counted again once it has written more.
+  const tokenTotals = new Map();
+
+  function tokenKey(parentSessionId, child) {
+    return `${parentSessionId}:${child.agentId}:${child.modified || ''}`;
+  }
+
+  function childTokenTotals(parentSessionId, child) {
+    return tokenTotals.get(tokenKey(parentSessionId, child)) || null;
+  }
+
+  function rememberChildTokenTotals(parentSessionId, child, totals) {
+    tokenTotals.set(tokenKey(parentSessionId, child), totals);
+  }
+
   function formatTokens(n) {
     const value = Number(n) || 0;
     if (value >= 1_000_000) return (value / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
@@ -34,7 +51,7 @@
     return running > 0 ? `${children.length} ${noun} · ${running} running` : `${children.length} ${noun}`;
   }
 
-  function buildChildRow(child) {
+  function buildChildRow(child, totals) {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'session-child-item';
@@ -56,7 +73,7 @@
     const meta = document.createElement('span');
     meta.className = 'session-child-meta';
     const parts = [labelFor(child)];
-    const tokens = formatTokens(Number(child.outputTokens) + Number(child.inputTokens));
+    const tokens = formatTokens(Number(totals?.outputTokens) + Number(totals?.inputTokens));
     if (tokens !== '0') parts.push(tokens + ' tok');
     meta.textContent = parts.join(' · ');
     text.appendChild(name);
@@ -72,7 +89,7 @@
     list.className = 'session-children';
     list.hidden = !open;
     for (const child of children) {
-      const row = buildChildRow(child);
+      const row = buildChildRow(child, childTokenTotals(sessionId, child));
       row.dataset.parentSessionId = sessionId;
       list.appendChild(row);
     }
@@ -103,5 +120,7 @@
     formatTokens,
     buildChildrenToggle,
     buildChildrenList,
+    childTokenTotals,
+    rememberChildTokenTotals,
   };
 });
