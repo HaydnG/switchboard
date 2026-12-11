@@ -118,6 +118,7 @@ const {
   getSessionNote, setSessionNote, deleteSessionNote,
   getSessionTags, setSessionTags,
   listScheduleRuns,
+  getAllChildren, replaceSessionChildren,
   closeDb,
 } = require('./db');
 
@@ -557,6 +558,7 @@ sessionCache.init({
     deleteCachedFolder, getCachedByFolder, upsertCachedSessions, deleteCachedSession,
     deleteSearchFolder, deleteSearchSession, upsertSearchEntries,
     setFolderMeta, getAllFolderMeta, getAllMeta, getAllCached, getSetting, getMeta, setName,
+    getAllChildren, replaceSessionChildren,
   },
 });
 const { readSessionFileForRuntime, readFolderFromFilesystem, applyFolderRefreshResult, refreshFolder, refreshFolderForRuntime, reconcileCacheFromFilesystem,
