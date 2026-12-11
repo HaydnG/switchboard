@@ -566,17 +566,29 @@ function rememberJsonlScroll() {
 
 async function showJsonlViewer(session) {
   const result = await window.api.readSessionJsonl(session.sessionId);
+  const displayName = session.name || session.aiTitle || session.summary || session.sessionId;
+  renderJsonlViewer(result, displayName, session.sessionId, session.sessionId);
+}
+
+async function showChildJsonlViewer(parentSessionId, child) {
+  const result = await window.api.readChildJsonl(parentSessionId, child.agentId);
+  const label = child.agentType || 'agent';
+  renderJsonlViewer(result, `${child.summary} (${label})`, `${parentSessionId}:${child.agentId}`, null);
+}
+
+// scrollKey identifies the saved scroll position; sessionId (when given) is
+// shown beside the title.
+function renderJsonlViewer(result, displayName, scrollKey, sessionId) {
   hideAllViewers();
   placeholder.style.display = 'none';
   terminalArea.style.display = 'none';
   jsonlViewer.style.display = 'flex';
 
-  const displayName = session.name || session.aiTitle || session.summary || session.sessionId;
   jsonlViewerTitle.textContent = displayName;
-  jsonlViewerSessionId.textContent = session.sessionId;
-  const resumeScroll = recallScroll(jsonlScrollPositions, session.sessionId);
+  jsonlViewerSessionId.textContent = sessionId || '';
+  const resumeScroll = recallScroll(jsonlScrollPositions, scrollKey);
   jsonlViewerBody.replaceChildren();
-  jsonlViewerBody.dataset.sessionId = session.sessionId;
+  jsonlViewerBody.dataset.sessionId = scrollKey;
   jsonlViewerBody.dataset.renderedMessages = 'false';
 
   if (result.error) {

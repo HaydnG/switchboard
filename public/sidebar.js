@@ -1574,6 +1574,15 @@ function rebindSidebarEvents(projects) {
       };
     }
 
+    for (const childRow of item.querySelectorAll('.session-child-item')) {
+      const child = (session.children || []).find(one => one.agentId === childRow.dataset.agentId);
+      if (!child) continue;
+      childRow.onclick = (e) => {
+        e.stopPropagation();
+        showChildJsonlViewer(session.sessionId, child);
+      };
+    }
+
     // Drag a session row onto a group folder to assign it (property assignment
     // rather than addEventListener so morphdom-reused rows don't stack handlers).
     item.onpointerdown = (e) => {
@@ -1971,7 +1980,7 @@ function buildSessionItem(session) {
     const open = typeof expandedChildSessions !== 'undefined' && expandedChildSessions.has(session.sessionId);
     const toggle = buildChildrenToggle(session.children, { open }, session.sessionId);
     item.appendChild(toggle);
-    item.appendChild(buildChildrenList(session.children, { open }));
+    item.appendChild(buildChildrenList(session.children, { open }, session.sessionId));
   }
 
   return item;

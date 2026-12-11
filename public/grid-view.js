@@ -1506,6 +1506,13 @@ function updateGridCardStatuses() {
         cleanDisplayName(session.name || session.aiTitle || session.summary) || sid;
       if (name.textContent !== displayName) name.textContent = displayName;
     }
+    const agentsLabel = summarizeChildren(session.children);
+    const agentsChip = card.querySelector('.grid-card-agents-chip');
+    if (agentsLabel && agentsChip) {
+      const hover = session.children.map(child => child.summary).join('\n');
+      if (agentsChip.textContent !== agentsLabel) agentsChip.textContent = agentsLabel;
+      if (agentsChip.title !== hover) agentsChip.title = hover;
+    }
     const dot = card.querySelector('.grid-card-dot');
     if (dot)
       dot.className =

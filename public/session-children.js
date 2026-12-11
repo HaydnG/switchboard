@@ -35,8 +35,11 @@
   }
 
   function buildChildRow(child) {
-    const row = document.createElement('div');
+    const row = document.createElement('button');
+    row.type = 'button';
     row.className = 'session-child-item';
+    row.dataset.agentId = child.agentId;
+    row.title = 'Read this agent\u2019s transcript';
     const running = isChildRunning(child);
     row.classList.add(running ? 'child-running' : 'child-finished');
 
@@ -64,11 +67,15 @@
     return row;
   }
 
-  function buildChildrenList(children, { open } = {}) {
+  function buildChildrenList(children, { open } = {}, sessionId) {
     const list = document.createElement('div');
     list.className = 'session-children';
     list.hidden = !open;
-    for (const child of children) list.appendChild(buildChildRow(child));
+    for (const child of children) {
+      const row = buildChildRow(child);
+      row.dataset.parentSessionId = sessionId;
+      list.appendChild(row);
+    }
     return list;
   }
 

@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('api', {
   openTerminal: (id, projectPath, isNew, sessionOptions) => ipcRenderer.invoke('open-terminal', id, projectPath, isNew, sessionOptions),
   search: (type, query, titleOnly) => ipcRenderer.invoke('search', type, query, titleOnly),
   readSessionJsonl: (sessionId, options) => ipcRenderer.invoke('read-session-jsonl', sessionId, options),
+  readChildJsonl: (parentSessionId, agentId, options) => ipcRenderer.invoke('read-child-jsonl', parentSessionId, agentId, options),
 
   // Settings
   getSetting: (key) => ipcRenderer.invoke('get-setting', key),
