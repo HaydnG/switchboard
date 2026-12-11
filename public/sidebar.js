@@ -991,6 +991,14 @@ function appendProjectGroups(container, projects, resort, newSortedOrder, { nest
 // Shared morphdom commit: re-apply active state, diff into the live sidebar
 // (preserving collapse/expand state), persist sort order, rebind, restore focus.
 function finalizeSidebar(newSidebar, projects, newSortedOrder, folderMode) {
+  // The diff strips tabindex from the freshly built rows, which blurs a
+  // keyboard-focused sidebar control to <body>; record it so focus can return
+  // after rebindSidebarEvents() restores the tab stop. Focus left by a mouse
+  // click is not kept, so typing goes back to the terminal.
+  const focusedBefore = document.activeElement;
+  const focusedSessionId = focusedBefore?.closest('[data-session-id]')?.dataset.sessionId ?? null;
+  const restoreKeyboardFocus = !!focusedBefore?.closest('#sidebar') && focusedBefore.matches(':focus-visible');
+
   // Re-apply active state
   if (activeSessionId) {
     const activeItem = newSidebar.querySelector(`[data-session-id="${activeSessionId}"]`);
@@ -1051,12 +1059,29 @@ function finalizeSidebar(newSidebar, projects, newSortedOrder, folderMode) {
   if (folderMode) rebindFolderFirstEvents(projects);
   else rebindSidebarEvents(projects);
 
-  // Restore terminal focus after morphdom DOM updates, but not if the user is
-  // interacting with an input/textarea (search box, rename input, dialogs, etc.)
+  if (restoreKeyboardFocus && document.activeElement !== focusedBefore) {
+    const stillSameSession = focusedBefore.isConnected
+      && (focusedBefore.closest('[data-session-id]')?.dataset.sessionId ?? null) === focusedSessionId;
+    if (stillSameSession) {
+      focusedBefore.focus({ preventScroll: true });
+    } else {
+      const row = focusedSessionId ? sidebarContent.querySelector(`[data-session-id="${focusedSessionId}"]`) : null;
+      const replacement = row
+        ? [row, ...row.querySelectorAll('button, [role="button"], [tabindex="0"]')].find(el => el.className === focusedBefore.className)
+        : null;
+      replacement?.focus({ preventScroll: true });
+    }
+    if (document.activeElement !== document.body) return;
+  }
+
+  // Restore terminal focus after morphdom DOM updates, but not while the user
+  // is working in the sidebar or in a typing control (search box, rename
+  // input, dialogs, etc.)
   const ae = document.activeElement;
   const isUserTyping = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable || ae.closest('.modal-overlay'));
   const renaming = typeof isRenameInputActive === 'function' && isRenameInputActive();
-  if (activeSessionId && openSessions.has(activeSessionId) && !isUserTyping && !renaming) {
+  const focusInSidebar = !!ae?.closest('#sidebar');
+  if (activeSessionId && openSessions.has(activeSessionId) && !isUserTyping && !renaming && !focusInSidebar) {
     openSessions.get(activeSessionId).terminal.focus();
   }
 }

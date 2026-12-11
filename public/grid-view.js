@@ -16,6 +16,11 @@ let gridGroupFilter = localStorage.getItem('gridGroupFilter') || 'all'; // 'all'
 // not tear down and rebuild the grid mid-gesture (it would detach the card the
 // user is holding), so refreshGridView() bails out while this is set.
 let gridInteracting = false;
+// Scroll position carried across a grid rebuild until the frame that restores it.
+// Rebuilds can run several times in one frame and the later ones read an emptied
+// grid, so a batch shares one capture and one restore.
+let gridScrollRestorePending = null;
+let gridScrollRestoreQueued = false;
 
 // Flexible grid layout (spec 08): per-session { order, colSpan, rowSpan } map,
 // persisted in localStorage like gridViewActive/gridStatusFilter.
@@ -1623,6 +1628,11 @@ async function ensureGridActiveSessionsMounted() {
 }
 
 function showGridView() {
+  // Every rebuild empties #terminals before refilling it, which would send the
+  // grid back to the top. Carry the position across the rebuild. Rebuilds can
+  // run several times in one frame, and the later ones read an emptied grid,
+  // so only the first capture of a frame counts.
+  if (gridScrollRestorePending == null) gridScrollRestorePending = terminalsEl.scrollTop;
   gridViewActive = true;
   localStorage.setItem('gridViewActive', '1');
   renderGridStatusFilters();
@@ -1637,6 +1647,7 @@ function showGridView() {
   kbViewer.style.display = 'none';
   memoryViewer.style.display = 'none';
   settingsViewer.style.display = 'none';
+  if (jsonlViewer.style.display !== 'none') rememberJsonlScroll();
   jsonlViewer.style.display = 'none';
   terminalArea.style.display = '';
 
@@ -1747,12 +1758,18 @@ function showGridView() {
   }
   fitAndScrollMany(entriesToFit);
   refreshTerminalRendering();
-  // Focus active or first (deferred so fitAndScroll's rAF runs first). This
-  // passive focus must not auto-expand a collapsed region the user persisted.
+  // Focus active or first, then restore the scroll position: the passive focus
+  // can scroll the container.
+  if (gridScrollRestoreQueued) return;
+  gridScrollRestoreQueued = true;
   requestAnimationFrame(() => {
-    const toFocus =
-      activeSessionId && sessionIds.includes(activeSessionId) ? activeSessionId : sessionIds[0];
+    gridScrollRestoreQueued = false;
+    const toFocus = activeSessionId && gridCards.has(activeSessionId) ? activeSessionId : gridCards.keys().next().value;
     if (toFocus) focusGridCard(toFocus, { reveal: false, markSeen: false });
+    if (gridScrollRestorePending != null) {
+      terminalsEl.scrollTop = gridScrollRestorePending;
+      gridScrollRestorePending = null;
+    }
   });
 }
 

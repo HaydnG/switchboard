@@ -43,6 +43,9 @@
     document.getElementById('stats-viewer').style.display = 'none';
     document.getElementById('kb-viewer').style.display = 'none';
     document.getElementById('memory-viewer').style.display = 'none';
+    if (document.getElementById('jsonl-viewer').style.display !== 'none' && typeof rememberJsonlScroll === 'function') {
+      rememberJsonlScroll();
+    }
     document.getElementById('jsonl-viewer').style.display = 'none';
     settingsViewer.style.display = 'flex';
 
