@@ -8,10 +8,14 @@
 // showSession (terminal-manager.js), confirmAndStopSession, pollActiveSessions,
 // showNewSessionPopover, openSettingsViewer, showResumeSessionDialog,
 // showJsonlViewer, showTimelineViewer, forkSession, openSession, loadProjects (app.js/dialogs.js)
+// Depends on: buildChildrenToggle, buildChildrenList (session-children.js)
 
 function slugId(slug) {
   return 'slug-' + slug.replace(/[^a-zA-Z0-9_-]/g, '_');
 }
+
+// Sessions whose child agents are listed under them in the sidebar.
+const expandedChildSessions = new Set();
 
 function groupDomId(groupId) {
   return 'group-' + String(groupId).replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -1542,7 +1546,7 @@ function rebindSidebarEvents(projects) {
     }
 
     const openSessionFromRow = (e) => {
-      if (e?.target?.closest?.('.session-actions, .session-pin, .session-health-chip, .session-summary, .session-rename-input')) return;
+      if (e?.target?.closest?.('.session-actions, .session-pin, .session-health-chip, .session-summary, .session-rename-input, .session-children-toggle, .session-children')) return;
       if (typeof isRenameUiEvent === 'function' && isRenameUiEvent(e?.target)) return;
       if (e?.detail === 2) return;
       if (e?.shiftKey || e?.metaKey || e?.ctrlKey) {
@@ -1554,6 +1558,21 @@ function rebindSidebarEvents(projects) {
     };
     item.onclick = openSessionFromRow;
     makeButtonLike(item, openSessionFromRow, `Open ${cleanDisplayName(session.name || session.aiTitle || session.summary) || session.sessionId}`);
+
+    const childrenToggle = item.querySelector('.session-children-toggle');
+    if (childrenToggle) {
+      childrenToggle.onclick = (e) => {
+        e.stopPropagation();
+        const expanded = expandedChildSessions.has(sessionId);
+        if (expanded) expandedChildSessions.delete(sessionId);
+        else expandedChildSessions.add(sessionId);
+        const list = item.querySelector('.session-children');
+        childrenToggle.classList.toggle('expanded', !expanded);
+        childrenToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+        childrenToggle.title = expanded ? 'Show agents' : 'Hide agents';
+        if (list) list.hidden = expanded;
+      };
+    }
 
     // Drag a session row onto a group folder to assign it (property assignment
     // rather than addEventListener so morphdom-reused rows don't stack handlers).
@@ -1947,6 +1966,13 @@ function buildSessionItem(session) {
   row.appendChild(compactTime);
   row.appendChild(actions);
   item.appendChild(row);
+
+  if (session.children && session.children.length > 0) {
+    const open = typeof expandedChildSessions !== 'undefined' && expandedChildSessions.has(session.sessionId);
+    const toggle = buildChildrenToggle(session.children, { open }, session.sessionId);
+    item.appendChild(toggle);
+    item.appendChild(buildChildrenList(session.children, { open }));
+  }
 
   return item;
 }
