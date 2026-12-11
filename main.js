@@ -1607,6 +1607,7 @@ ipcMain.handle('read-child-jsonl', (event, parentSessionId, agentId, options) =>
     sessionId: parentSessionId,
     sessionFile: cached.sessionFile,
   });
+  if (!childFolder) return { error: 'Child session not found' };
   const jsonlPath = path.join(childFolder, childFileName(runtime, String(agentId)));
   try {
     const { entries, truncated, totalBytes } = readJsonlFile(jsonlPath, options || {});
@@ -1631,6 +1632,7 @@ ipcMain.handle('count-child-jsonl-tokens', async (event, parentSessionId, agentI
     sessionId: parentSessionId,
     sessionFile: cached.sessionFile,
   });
+  if (!childFolder) return { error: 'Child session not found' };
   const jsonlPath = path.join(childFolder, childFileName(runtime, String(agentId)));
   try {
     return await countTranscriptFileTokens(jsonlPath);
