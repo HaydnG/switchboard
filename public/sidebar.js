@@ -1803,6 +1803,58 @@ async function loadChildTokenTotals(session, item) {
   }));
 }
 
+// --- Arrow-key navigation ---
+// Up and Down move between the shown rows: project headers, session rows and
+// the child agents listed under an expanded session. Rows scrolled out of view
+// are included, so the keys scroll through a long list. Right opens a collapsed
+// project or a session's children; Left closes them.
+const SIDEBAR_SECTION_HEADERS = '.project-header, .ff-project-header, .user-group-header, .slug-group-header, .worktree-header';
+const SIDEBAR_NAV_ROWS = `${SIDEBAR_SECTION_HEADERS}, .session-item, .session-child-item`;
+
+function moveSidebarFocus(step) {
+  // A session under a project whose folder is missing cannot be opened, so it
+  // is not a navigation target.
+  const rows = navigationRows(sidebarContent.querySelectorAll(SIDEBAR_NAV_ROWS))
+    .filter(el => !el.classList.contains('disabled'));
+  const current = document.activeElement?.closest(SIDEBAR_NAV_ROWS);
+  const next = rowAtOffset(rows, current, step);
+  if (!next) return;
+  next.focus({ preventScroll: true });
+  next.scrollIntoView({ block: 'nearest' });
+}
+
+function toggleSidebarSection(el, open) {
+  if (el.matches(SIDEBAR_SECTION_HEADERS)) {
+    if (el.classList.contains('collapsed') === open) el.click();
+    return true;
+  }
+  if (el.classList.contains('session-item')) {
+    const toggle = el.querySelector('.session-children-toggle');
+    if (toggle && (toggle.getAttribute('aria-expanded') === 'true') !== open) {
+      // Closing from a child row hides the row that has focus, so focus moves
+      // to the session first.
+      if (!open && el.querySelector('.session-children')?.contains(document.activeElement)) el.focus();
+      toggle.click();
+    }
+    return true;
+  }
+  return false;
+}
+
+// The listener is attached when this script runs, before app.js creates its
+// globals, so the element is looked up here rather than through a global.
+document.getElementById('sidebar-content').addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+  const target = e.target;
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target?.isContentEditable) return;
+  if (e.key === 'ArrowDown') { e.preventDefault(); moveSidebarFocus(1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); moveSidebarFocus(-1); }
+  else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    const row = target.closest(`${SIDEBAR_SECTION_HEADERS}, .session-item`);
+    if (row && toggleSidebarSection(row, e.key === 'ArrowRight')) e.preventDefault();
+  }
+});
+
 // Folder-first rebind: reuse all the directory-first bindings (the global
 // selectors cover folders, slug groups, more-toggles and session rows; the
 // per-project loop tolerates absent headers), then wire up the folder-first
