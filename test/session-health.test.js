@@ -196,6 +196,7 @@ test('buildProjectsFromCache exposes health metrics on renderer session rows', (
       setFolderMeta: () => {},
       getAllFolderMeta: () => new Map(),
       getAllChildren: () => new Map(),
+      getAllSessionTags: () => new Map(),
     },
   });
 

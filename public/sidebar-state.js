@@ -45,10 +45,54 @@
     return { grouped: filteredGrouped || [], assignedSessionIds };
   }
 
+  // Tag names match regardless of case, so "Review" and "review" are one tag.
+  function sessionHasTag(session, tag) {
+    const wanted = String(tag).toLowerCase();
+    return (session.tags || []).some(name => String(name).toLowerCase() === wanted);
+  }
+
+  // With no tag chosen every session is kept.
+  function filterSessionsByTag(sessions, tag) {
+    if (!tag) return sessions;
+    return sessions.filter(session => sessionHasTag(session, tag));
+  }
+
+  // The distinct tags across sessions, each with how many sessions carry it,
+  // most used first and then alphabetically.
+  function collectSessionTags(projects) {
+    const counts = new Map();
+    const canonical = new Map();
+    for (const project of projects || []) {
+      for (const session of project.sessions || []) {
+        for (const name of session.tags || []) {
+          const key = String(name).toLowerCase();
+          if (!canonical.has(key)) canonical.set(key, String(name));
+          counts.set(key, (counts.get(key) || 0) + 1);
+        }
+      }
+    }
+    return [...counts.entries()]
+      .map(([key, count]) => ({ name: canonical.get(key), count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }
+
+  // A saved tag that no session carries any more leaves the sidebar empty with
+  // no visible reason, so it is dropped.
+  function keepTagIfUsed(tag, projects) {
+    if (!tag) return '';
+    return collectSessionTags(projects).some(entry => entry.name.toLowerCase() === String(tag).toLowerCase())
+      ? tag
+      : '';
+  }
+
   return {
     shouldRenderProjectGroup,
     filterSessionsForGroupVisibility,
     projectHasAssignedUserGroups,
     expandUserGroupsForRunningFilter,
+    sessionHasTag,
+    filterSessionsByTag,
+    collectSessionTags,
+    keepTagIfUsed,
   };
 });

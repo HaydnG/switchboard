@@ -5267,6 +5267,71 @@ input:focus-visible {
   color: #d0d0e8;
 }
 
+/* ========== TAG FILTER MENU ========== */
+.tag-filter-menu {
+  position: fixed;
+  z-index: 1001;
+  min-width: 180px;
+  max-width: 280px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 4px;
+  background: #1e1e2a;
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+}
+
+.tag-filter-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 10px;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  color: #b0b0c4;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tag-filter-option:hover {
+  background: rgba(255,255,255,0.06);
+  color: #d0d0e8;
+}
+
+.tag-filter-option.selected {
+  background: rgba(120,130,255,0.16);
+  color: #d0d0e8;
+}
+
+.tag-filter-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-filter-count {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: #808098;
+}
+
+.tag-filter-empty {
+  padding: 8px 10px;
+  font-size: 12px;
+  color: #808098;
+}
+
+#session-filters #tag-filter-toggle.active {
+  color: #f5c86b;
+}
+
 .popover-option-icon {
   font-size: 11px;
   color: #8088ff;

@@ -230,6 +230,7 @@ let showStarredOnly = false;
 let pinnedProjects = [];
 let showRunningOnly = false;
 let showTodayOnly = false;
+let tagFilter = localStorage.getItem('tagFilter') || '';
 let showAttentionPanel = localStorage.getItem('showAttentionPanel') === '1';
 let cachedProjects = [];
 let cachedAllProjects = [];
@@ -1521,6 +1522,95 @@ todayToggle.addEventListener('click', () => {
   refreshSidebar({ resort: true });
 });
 
+// --- Tag filter menu ---
+const tagFilterToggle = document.getElementById('tag-filter-toggle');
+let tagFilterMenu = null;
+
+function activeTagFilterProjects() {
+  // Tags are read from every project, so the menu can offer a tag even when
+  // the current filter hides the sessions that carry it.
+  return (searchMatchIds !== null ? cachedAllProjects : cachedProjects) || [];
+}
+
+function closeTagFilterMenu() {
+  tagFilterMenu?.remove();
+  tagFilterMenu = null;
+  tagFilterToggle.setAttribute('aria-expanded', 'false');
+}
+
+// The toolbar button shows the chosen tag in its label and highlight.
+function setTagFilterButtonState() {
+  const label = tagFilter ? `Tag: ${tagFilter}` : 'Filter by tag';
+  tagFilterToggle.title = label;
+  tagFilterToggle.setAttribute('data-tooltip', label);
+  tagFilterToggle.classList.toggle('active', !!tagFilter);
+}
+
+function setTagFilter(tag) {
+  tagFilter = tag || '';
+  if (tagFilter) localStorage.setItem('tagFilter', tagFilter);
+  else localStorage.removeItem('tagFilter');
+  setTagFilterButtonState();
+  refreshSidebar({ resort: true });
+}
+
+function openTagFilterMenu() {
+  closeTagFilterMenu();
+  const tags = collectSessionTags(activeTagFilterProjects());
+  const menu = document.createElement('div');
+  menu.className = 'tag-filter-menu';
+  menu.setAttribute('role', 'listbox');
+  const addOption = (label, value, count) => {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.className = 'tag-filter-option' + ((value || '') === tagFilter ? ' selected' : '');
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', (value || '') === tagFilter ? 'true' : 'false');
+    const name = document.createElement('span');
+    name.className = 'tag-filter-name';
+    name.textContent = label;
+    option.appendChild(name);
+    if (count !== undefined) {
+      const badge = document.createElement('span');
+      badge.className = 'tag-filter-count';
+      badge.textContent = String(count);
+      option.appendChild(badge);
+    }
+    option.onclick = () => {
+      setTagFilter(value || '');
+      closeTagFilterMenu();
+    };
+    menu.appendChild(option);
+  };
+  addOption('All tags', '', undefined);
+  if (tags.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'tag-filter-empty';
+    empty.textContent = 'No tags yet. Add tags from a session\u2019s notes.';
+    menu.appendChild(empty);
+  }
+  for (const tag of tags) addOption(tag.name, tag.name, tag.count);
+  document.body.appendChild(menu);
+  tagFilterMenu = menu;
+  tagFilterToggle.setAttribute('aria-expanded', 'true');
+  positionPopoverNear(menu, tagFilterToggle);
+}
+
+if (tagFilterToggle) {
+  tagFilterToggle.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (tagFilterMenu) closeTagFilterMenu();
+    else openTagFilterMenu();
+  });
+  document.addEventListener('click', (event) => {
+    if (tagFilterMenu && !tagFilterMenu.contains(event.target)) closeTagFilterMenu();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && tagFilterMenu) closeTagFilterMenu();
+  });
+  setTagFilterButtonState();
+}
+
 // --- Attention panel toggle (off until the toolbar enables it) ---
 function updateAttentionPanelToggle() {
   if (!attentionPanelToggle) return;
@@ -1985,6 +2075,16 @@ async function loadProjects({ resort = false } = {}) {
   loadingStatus.className = '';
   dedup(cachedProjects);
   dedup(cachedAllProjects);
+
+  // A saved tag can disappear once its last tagged session is gone.
+  if (tagFilter) {
+    const kept = keepTagIfUsed(tagFilter, cachedAllProjects);
+    if (!kept) {
+      tagFilter = '';
+      localStorage.removeItem('tagFilter');
+      setTagFilterButtonState();
+    }
+  }
 
   // Reconcile pending sessions: remove ones that now have real data
   let hasReinjected = false;

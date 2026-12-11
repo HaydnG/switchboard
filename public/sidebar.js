@@ -696,6 +696,7 @@ function filterSidebarSessions(sessions) {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` === todayStr;
     });
   }
+  if (tagFilter) filtered = filterSessionsByTag(filtered, tagFilter);
   return filtered;
 }
 
@@ -720,9 +721,15 @@ function sidebarGroupVisibilityOptions() {
   };
 }
 
+// True while any session filter is on. Filters then show every matching
+// session instead of only the recent ones.
+function isSessionFilterActive() {
+  return showStarredOnly || showRunningOnly || showTodayOnly || !!tagFilter || searchMatchIds !== null;
+}
+
 function processProjectSessions(project, resort) {
     let filtered = filterSidebarSessions(project.sessions);
-    const anyFilterActive = showStarredOnly || showRunningOnly || showTodayOnly || searchMatchIds !== null;
+    const anyFilterActive = isSessionFilterActive();
     if (filtered.length === 0 && !project._projectMatchedOnly && (project.sessions.length > 0 || anyFilterActive)) return null;
 
     filtered = sortSidebarSessions(filtered);
@@ -797,7 +804,7 @@ function processProjectSessions(project, resort) {
     // Truncate
     let visible = [];
     let older = [];
-    if (searchMatchIds !== null || showStarredOnly || showRunningOnly || showTodayOnly) {
+    if (isSessionFilterActive()) {
       visible = allItems;
     } else {
       let count = 0;
@@ -940,7 +947,7 @@ function appendProjectGroups(container, projects, resort, newSortedOrder, { nest
       header.classList.add('collapsed');
     } else if (project._projectMatchedOnly) {
       header.classList.add('collapsed');
-    } else if (searchMatchIds === null && !showStarredOnly && !showRunningOnly) {
+    } else if (!tagFilter && searchMatchIds === null && !showStarredOnly && !showRunningOnly) {
       const mostRecent = filtered[0]?.modified;
       if (mostRecent && (Date.now() - new Date(mostRecent)) > sessionMaxAgeDays * 86400000) {
         header.classList.add('collapsed');
@@ -985,7 +992,7 @@ function appendProjectGroups(container, projects, resort, newSortedOrder, { nest
       wtSessionsList.className = 'worktree-sessions';
 
       // Auto-collapse worktree if stale
-      if (searchMatchIds === null && !showStarredOnly && !showRunningOnly) {
+      if (!tagFilter && searchMatchIds === null && !showStarredOnly && !showRunningOnly) {
         const mostRecent = wtResult.filtered[0]?.modified;
         if (mostRecent && (Date.now() - new Date(mostRecent)) > sessionMaxAgeDays * 86400000) {
           wtHeader.classList.add('collapsed');
@@ -1202,9 +1209,11 @@ function renderProjectsFolderFirst(projects, resort) {
     ungroupedProjects.push({ ...project, sessions });
   }
   ungroupedProjects.sort((a, b) => (projectRecency.get(b.projectPath) || 0) - (projectRecency.get(a.projectPath) || 0));
+  // Pinned projects sit above the other ungrouped ones, as in the default view.
+  const orderedUnGrouped = orderProjectsByPin(ungroupedProjects, pinnedProjects);
 
   const newSortedOrder = [];
-  if (ungroupedProjects.length > 0) {
+  if (orderedUnGrouped.length > 0) {
     if (renderedFolderCount > 0) {
       const heading = document.createElement('div');
       heading.className = 'ff-ungrouped-heading';
@@ -1212,7 +1221,7 @@ function renderProjectsFolderFirst(projects, resort) {
       heading.textContent = 'Ungrouped';
       newSidebar.appendChild(heading);
     }
-    appendProjectGroups(newSidebar, ungroupedProjects, resort, newSortedOrder, { nestWorktrees: false });
+    appendProjectGroups(newSidebar, orderedUnGrouped, resort, newSortedOrder, { nestWorktrees: false });
   }
 
   finalizeSidebar(newSidebar, projects, newSortedOrder, true);
