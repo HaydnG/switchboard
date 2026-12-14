@@ -451,6 +451,11 @@ const stmts = {
     WHERE session_tags.sessionId = ?
     ORDER BY tags.name COLLATE NOCASE
   `),
+  allSessionTags: db.prepare(`
+    SELECT session_tags.sessionId AS sessionId, session_tags.tagName AS tagName
+    FROM session_tags
+    ORDER BY session_tags.sessionId, session_tags.tagName COLLATE NOCASE
+  `),
   tagDeleteUnused: db.prepare(`
     DELETE FROM tags
     WHERE NOT EXISTS (
@@ -809,6 +814,16 @@ function getSessionTags(sessionId) {
   return stmts.sessionTagList.all(sessionId).map((row) => row.name);
 }
 
+// Every session's tags in one read, keyed by session id.
+function getAllSessionTags() {
+  const bySession = new Map();
+  for (const row of stmts.allSessionTags.all()) {
+    if (!bySession.has(row.sessionId)) bySession.set(row.sessionId, []);
+    bySession.get(row.sessionId).push(row.tagName);
+  }
+  return bySession;
+}
+
 function setSessionTags(sessionId, tags, createdAt = new Date().toISOString()) {
   requireNonEmptyString(sessionId, 'sessionId');
   const normalized = normalizeTags(tags);
@@ -945,6 +960,7 @@ module.exports = {
   deleteSessionNote,
   getSessionTags,
   setSessionTags,
+  getAllSessionTags,
   getScheduleRun,
   listScheduleRuns,
   saveScheduleRun,

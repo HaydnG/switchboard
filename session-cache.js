@@ -17,6 +17,7 @@ let deleteCachedFolder, getCachedByFolder, upsertCachedSessions, deleteCachedSes
 let deleteSearchFolder, deleteSearchSession, upsertSearchEntries;
 let setFolderMeta, getAllFolderMeta, getAllMeta, getAllCached, getSetting, getMeta;
 let getAllChildren, replaceSessionChildren;
+let getAllSessionTags;
 let runtimeSessionsDirs = null;
 
 function sessionsDirFor(runtime) {
@@ -56,6 +57,7 @@ function init(ctx) {
   getMeta = ctx.db.getMeta;
   getAllChildren = ctx.db.getAllChildren;
   replaceSessionChildren = ctx.db.replaceSessionChildren;
+  getAllSessionTags = ctx.db.getAllSessionTags;
 }
 
 function readFolderFromFilesystem(runtime, folder) {
@@ -251,6 +253,7 @@ function buildProjectsFromCache(showArchived) {
   const metaMap = getAllMeta();
   const cachedRows = getAllCached();
   const childrenByParent = getAllChildren();
+  const tagsBySession = getAllSessionTags();
   const global = getSetting('global') || {};
   const hiddenProjects = new Set(global.hiddenProjects || []);
 
@@ -284,6 +287,7 @@ function buildProjectsFromCache(showArchived) {
       starred: meta?.starred || 0,
       archived: meta?.archived || 0,
       children: childrenByParent.get(row.sessionId) || [],
+      tags: tagsBySession.get(row.sessionId) || [],
     };
     if (!showArchived && s.archived) continue;
     if (!projectMap.has(row.projectPath)) {

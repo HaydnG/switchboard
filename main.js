@@ -118,7 +118,7 @@ const {
   getSetting, setSetting, deleteSetting,
   listSavedViews, saveSavedView, deleteSavedView,
   getSessionNote, setSessionNote, deleteSessionNote,
-  getSessionTags, setSessionTags,
+  getSessionTags, setSessionTags, getAllSessionTags,
   listScheduleRuns,
   getAllChildren, replaceSessionChildren,
   closeDb,
@@ -561,6 +561,7 @@ sessionCache.init({
     deleteSearchFolder, deleteSearchSession, upsertSearchEntries,
     setFolderMeta, getAllFolderMeta, getAllMeta, getAllCached, getSetting, getMeta, setName,
     getAllChildren, replaceSessionChildren,
+    getAllSessionTags,
   },
 });
 const { readSessionFileForRuntime, readFolderFromFilesystem, applyFolderRefreshResult, refreshFolder, refreshFolderForRuntime, reconcileCacheFromFilesystem,
