@@ -1880,15 +1880,15 @@ input:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin: 0 4px 3px 22px;
-  padding: 1px 8px 1px 6px;
+  margin: 2px 4px 5px 22px;
+  padding: 1px 8px 1px 7px;
   font: inherit;
   font-size: 10.5px;
   font-weight: 600;
   line-height: 1.5;
-  color: #a3a3c2;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.07);
+  color: #a8a8c4;
+  background: rgba(120,130,255,0.08);
+  border: 1px solid rgba(120,130,255,0.16);
   border-radius: 999px;
   cursor: pointer;
 }
@@ -1919,10 +1919,10 @@ input:focus-visible {
 
 .session-child-item {
   display: flex;
-  align-items: baseline;
-  gap: 7px;
+  align-items: flex-start;
+  gap: 8px;
   width: 100%;
-  padding: 2px 4px;
+  padding: 3px 6px 3px 4px;
   font: inherit;
   color: inherit;
   text-align: left;
@@ -1930,6 +1930,7 @@ input:focus-visible {
   border: none;
   border-radius: 6px;
   cursor: pointer;
+  transition: background 0.12s;
 }
 
 .session-child-item:hover {
@@ -1945,12 +1946,18 @@ input:focus-visible {
   flex-shrink: 0;
   width: 6px;
   height: 6px;
+  margin-top: 6px;
   border-radius: 50%;
-  background: #6a6a80;
+  background: rgba(255,255,255,0.22);
 }
 
 .session-child-item.child-running .session-child-dot {
   background: #6fcf97;
+  animation: pulse-dot 1.5s ease-in-out infinite;
+}
+
+.session-child-item.child-finished .session-child-summary {
+  color: #8c8ca8;
 }
 
 .session-child-text {
@@ -1977,6 +1984,10 @@ input:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .session-children-arrow {
     transition: none;
+  }
+
+  .session-child-item.child-running .session-child-dot {
+    animation: none;
   }
 }
 
@@ -2781,8 +2792,8 @@ input:focus-visible {
 .grid-card-header {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 8px;
+  gap: 8px;
+  padding: 6px 10px;
   background: #18181f;
   border-bottom: 1px solid rgba(255,255,255,0.04);
   cursor: default;
@@ -2839,8 +2850,8 @@ input:focus-visible {
 }
 
 .grid-card-project {
-  font-size: 10px;
-  color: #6a6a80;
+  font-size: 10.5px;
+  color: #8686a0;
   white-space: nowrap;
   font-family: 'SF Mono', 'Fira Code', Menlo, monospace;
 }
