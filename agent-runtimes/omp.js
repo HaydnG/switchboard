@@ -74,6 +74,16 @@ module.exports = {
   }),
   sessionIdFromFilename,
   resolveSessionFilePath,
+  childFolder(sessionsDir, folder, session) {
+    // Children sit in a folder named after the parent's transcript file.
+    if (!session.sessionFile) return null;
+    return path.join(sessionsDir, folder, session.sessionFile.replace(/\.jsonl$/, ''));
+  },
+  // The same folder holds the advisor, change log and lock files; readChildTranscript
+  // keeps only files whose own header names the parent.
+  isChildFile(name) {
+    return name !== '__advisor.jsonl' && name !== 'changes.jsonl';
+  },
   buildSpawnArgs,
   readResumeMetadata() {
     return {};

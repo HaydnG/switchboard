@@ -30,8 +30,11 @@
       element.removeEventListener('keydown', element._buttonLikeKeydown);
       element.removeEventListener('keyup', element._buttonLikeKeyup);
     }
-    element._buttonLikeKeydown = event => handleKeyboardActivation(event, callback);
-    element._buttonLikeKeyup = event => handleKeyboardActivation(event, callback);
+    // A key pressed on a button inside the row (a child agent row, a toggle)
+    // bubbles up to here. The row leaves it alone, so the button's own click
+    // still happens.
+    element._buttonLikeKeydown = event => (event.target && event.target !== element ? false : handleKeyboardActivation(event, callback));
+    element._buttonLikeKeyup = event => (event.target && event.target !== element ? false : handleKeyboardActivation(event, callback));
     element.addEventListener('keydown', element._buttonLikeKeydown);
     element.addEventListener('keyup', element._buttonLikeKeyup);
     return element;

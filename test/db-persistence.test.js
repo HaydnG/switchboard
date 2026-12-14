@@ -42,9 +42,9 @@ test('creates a fresh database at the current schema version', () => {
     .all()
     .map((row) => row.name);
 
-  assert.equal(version, 6);
+  assert.equal(version, 7);
   assert.deepEqual(
-    ['saved_views', 'schedule_runs', 'session_notes', 'session_tags', 'tags'].filter(
+    ['saved_views', 'schedule_runs', 'session_notes', 'session_tags', 'tags', 'session_children', 'session_child_folders'].filter(
       (name) => !tables.includes(name),
     ),
     [],
@@ -86,7 +86,7 @@ test('upgrades once, creates a pre-migration snapshot, and preserves data', () =
   );
   assert.equal(
     JSON.parse(upgraded.prepare("SELECT value FROM settings WHERE key = 'db_version'").get().value),
-    6,
+    7,
   );
   assert.ok(
     upgraded

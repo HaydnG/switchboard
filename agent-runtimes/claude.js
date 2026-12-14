@@ -89,6 +89,12 @@ module.exports = {
   resolveSessionFilePath(_sessionsDir, folder, sessionId) {
     return path.join(this.sessionsDir, folder, sessionId + '.jsonl');
   },
+  childFolder(sessionsDir, folder, session) {
+    return path.join(sessionsDir, folder, session.sessionId, 'subagents');
+  },
+  isChildFile(name) {
+    return name.startsWith('agent-') && name.endsWith('.jsonl');
+  },
   buildSpawnArgs,
   readResumeMetadata,
   resolveLaunchOptions,

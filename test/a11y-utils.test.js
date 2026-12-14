@@ -57,6 +57,35 @@ test('makeButtonLike sets role, tabIndex, and keyboard listener', () => {
   assert.equal(called, true);
 });
 
+test('makeButtonLike leaves an activation key pressed on a nested button to that button', () => {
+  const listeners = {};
+  const el = {
+    tabIndex: -1,
+    attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; },
+    getAttribute(name) { return this.attributes[name]; },
+    addEventListener(name, callback) { listeners[name] = callback; },
+  };
+  let called = 0;
+  makeButtonLike(el, () => { called += 1; }, 'Open session');
+  const nested = {};
+
+  // Enter on a child agent row bubbles up to the session row, and so does
+  // Space released on a button inside a project header.
+  for (const [name, key, type] of [['keydown', 'Enter', 'keydown'], ['keyup', ' ', 'keyup']]) {
+    const e = Object.assign(event(key, type), { target: nested });
+    assert.equal(listeners[name](e), false);
+    assert.equal(e.prevented, false);
+  }
+  assert.equal(called, 0);
+
+  // A key pressed on the row itself still activates it.
+  const own = Object.assign(event('Enter', 'keydown'), { target: el });
+  listeners.keydown(own);
+  assert.equal(called, 1);
+  assert.equal(own.prevented, true);
+});
+
 test('syncTitleToAriaLabel names title-only icon buttons', () => {
   const named = [];
   const root = {

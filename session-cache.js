@@ -10,11 +10,13 @@ const {
   readSessionFileForRuntime,
   sessionIdFromFile,
 } = require('./agent-runtimes');
+const { refreshSessionChildren } = require('./child-session-refresh');
 
 let activeSessions, getMainWindow, log;
 let deleteCachedFolder, getCachedByFolder, upsertCachedSessions, deleteCachedSession;
 let deleteSearchFolder, deleteSearchSession, upsertSearchEntries;
 let setFolderMeta, getAllFolderMeta, getAllMeta, getAllCached, getSetting, getMeta;
+let getAllChildren, replaceSessionChildren;
 let runtimeSessionsDirs = null;
 
 function sessionsDirFor(runtime) {
@@ -52,6 +54,8 @@ function init(ctx) {
   getAllCached = ctx.db.getAllCached;
   getSetting = ctx.db.getSetting;
   getMeta = ctx.db.getMeta;
+  getAllChildren = ctx.db.getAllChildren;
+  replaceSessionChildren = ctx.db.replaceSessionChildren;
 }
 
 function readFolderFromFilesystem(runtime, folder) {
@@ -205,10 +209,38 @@ function reconcileDir(runtime) {
   }
 }
 
+// Re-read the children of any parent whose child transcripts changed since they
+// were last stored. Reading children parses whole transcripts, so only a few
+// parents are read per pass; the checks that read no transcript are unlimited.
+const CHILD_READS_PER_PASS = 4;
+
+function reconcileChildren(runtime) {
+  const sessionsDir = sessionsDirFor(runtime);
+  if (!sessionsDir) return;
+  const childrenByParent = getAllChildren();
+  let reads = 0;
+  for (const row of getAllCached()) {
+    if ((row.runtime || 'claude') !== runtime.id) continue;
+    if (refreshSessionChildren({
+      runtime,
+      sessionsDir,
+      folder: row.folder,
+      session: { sessionId: row.sessionId, sessionFile: row.sessionFile },
+      stored: childrenByParent.get(row.sessionId) || [],
+      store: replaceSessionChildren,
+      budget: { reads, limit: CHILD_READS_PER_PASS },
+    })) {
+      reads += 1;
+      if (reads >= CHILD_READS_PER_PASS) return;
+    }
+  }
+}
+
 function reconcileCacheFromFilesystem() {
   try {
     for (const runtime of getAgentRuntimes()) {
       reconcileDir(runtime);
+      reconcileChildren(runtime);
     }
   } catch (err) {
     console.error('Error reconciling cache:', err);
@@ -218,6 +250,7 @@ function reconcileCacheFromFilesystem() {
 function buildProjectsFromCache(showArchived) {
   const metaMap = getAllMeta();
   const cachedRows = getAllCached();
+  const childrenByParent = getAllChildren();
   const global = getSetting('global') || {};
   const hiddenProjects = new Set(global.hiddenProjects || []);
 
@@ -250,6 +283,7 @@ function buildProjectsFromCache(showArchived) {
       name: meta?.name || null,
       starred: meta?.starred || 0,
       archived: meta?.archived || 0,
+      children: childrenByParent.get(row.sessionId) || [],
     };
     if (!showArchived && s.archived) continue;
     if (!projectMap.has(row.projectPath)) {

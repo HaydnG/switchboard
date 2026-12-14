@@ -37,6 +37,8 @@ function makeFakeDb(metaMap) {
       getSetting() { return {}; },
       getMeta() { return null; },
       setName() {},
+      getAllChildren() { return new Map(); },
+      replaceSessionChildren() {},
     },
   };
 }

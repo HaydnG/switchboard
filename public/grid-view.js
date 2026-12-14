@@ -602,6 +602,14 @@ function wrapInGridCard(sessionId, parent, layout) {
   statusChip.textContent = statusLabel;
   if (staleOpen) statusChip.title = 'Open with no activity for over 2 days';
   header.appendChild(statusChip);
+  const childrenLabel = summarizeChildren(session.children);
+  if (childrenLabel) {
+    const agentsChip = document.createElement('span');
+    agentsChip.className = 'grid-card-agents-chip';
+    agentsChip.textContent = childrenLabel;
+    agentsChip.title = session.children.map(child => child.summary).join('\n');
+    header.appendChild(agentsChip);
+  }
   if (health.state !== 'healthy') {
     const healthChip = document.createElement('button');
     healthChip.type = 'button';
@@ -1497,6 +1505,23 @@ function updateGridCardStatuses() {
       const displayName =
         cleanDisplayName(session.name || session.aiTitle || session.summary) || sid;
       if (name.textContent !== displayName) name.textContent = displayName;
+    }
+    const agentsLabel = summarizeChildren(session.children);
+    let agentsChip = card.querySelector('.grid-card-agents-chip');
+    if (agentsLabel && !agentsChip) {
+      agentsChip = document.createElement('span');
+      agentsChip.className = 'grid-card-agents-chip';
+      const statusChip = card.querySelector('.grid-card-status-chip');
+      if (statusChip) statusChip.after(agentsChip);
+      else card.querySelector('.grid-card-header')?.appendChild(agentsChip);
+    }
+    if (agentsChip) {
+      if (!agentsLabel) agentsChip.remove();
+      else {
+        const hover = session.children.map(child => child.summary).join('\n');
+        if (agentsChip.textContent !== agentsLabel) agentsChip.textContent = agentsLabel;
+        if (agentsChip.title !== hover) agentsChip.title = hover;
+      }
     }
     const dot = card.querySelector('.grid-card-dot');
     if (dot)
