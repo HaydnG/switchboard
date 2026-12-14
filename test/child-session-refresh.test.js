@@ -29,6 +29,13 @@ function makeParent(t) {
   return { sessionsDir, folder: 'proj', session, childDir, writeChild };
 }
 
+// The Windows clock ticks about every 15 ms, so a change made right after a read can
+// share the folder's time and go unseen. Starting the folder in the past avoids that.
+function backdate(dir) {
+  const past = new Date(Date.now() - 60_000);
+  fs.utimesSync(dir, past, past);
+}
+
 function storedWithModified(modifiedMs, folderModified) {
   const stored = [{ agentId: 'Child', modified: String(modifiedMs) }];
   stored.folderModified = folderModified === undefined ? null : String(folderModified);
@@ -76,6 +83,7 @@ test('a parent whose children are over a day old is skipped while its folder is 
 test('a settled parent whose folder gained a new child is re-read', (t) => {
   const p = makeParent(t);
   p.writeChild('Child.jsonl', 'Do the thing');
+  backdate(p.childDir);
   const settled = storedWithModified(Date.now() - 2 * DAY, fs.statSync(p.childDir).mtimeMs);
   p.writeChild('Newer.jsonl', 'A task spawned after the session was resumed', '2026-12-05T09:00:00.000Z');
   const stores = [];
@@ -119,6 +127,7 @@ test('a folder with no child files is stored once as empty and then left alone',
 
 test('a child appearing in a stored empty folder is picked up', (t) => {
   const p = makeParent(t);
+  backdate(p.childDir);
   const first = [];
   refreshSessionChildren({ ...p, runtime, stored: [], store: (id, kids, folderMs) => first.push({ kids, folderMs }) });
   p.writeChild('Child.jsonl', 'A task started later', '2026-12-05T09:00:00.000Z');
@@ -129,6 +138,7 @@ test('a child appearing in a stored empty folder is picked up', (t) => {
 
 test('an empty folder that later gains a non-child file records its new time and settles again', (t) => {
   const p = makeParent(t);
+  backdate(p.childDir);
   const first = [];
   refreshSessionChildren({ ...p, runtime, stored: [], store: (id, kids, folderMs) => first.push(folderMs) });
   // A file that is not a child transcript moves the folder's own time.
